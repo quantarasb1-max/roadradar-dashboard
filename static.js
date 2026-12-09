@@ -48,6 +48,28 @@
       daily: good.length ? { md, avg, pct, by_year: byY, pct_by_year: pbY, years: good } : null };
   }
 
+  // ค่าลอง % เส้นไม่BUY/ไม่SELL: คำนวณใหม่จากแผนที่ส่งออก (สูตรเดียวกับ roadradar.classify ฝั่งเซิร์ฟเวอร์)
+  function customPlan(p, q) {
+    if (!p || !p.ok) return p;
+    const par = Object.assign({}, p.params);
+    ["buy_pct", "sell_pct"].forEach((k) => { const v = parseFloat(q.get(k)); if (isFinite(v) && v >= 0 && v <= 100) par[k] = v; });
+    const def = p.params_default || p.params, custom = par.buy_pct !== def.buy_pct || par.sell_pct !== def.sell_pct;
+    if (!custom) return p;
+    const r = (v, n) => (v == null ? null : Math.round(v * 10 ** (n || 3)) / 10 ** (n || 3)), E = 1e-9;
+    const cls = (base, hi, lo) => { const rng = hi - lo, nb = lo + rng * par.buy_pct / 100, ns = lo + rng * par.sell_pct / 100, pos = rng > 0 ? (base - lo) / rng * 100 : 50;
+      if (!(rng >= par.min_range)) return { nb, ns, pos, buy_ok: true, sell_ok: true, zone: "flat", flat: true };
+      const b = base <= nb + E, s = base >= ns - E; return { nb, ns, pos, buy_ok: b, sell_ok: s, zone: !b && !s ? "both" : !b ? "upper" : !s ? "lower" : "mid", flat: false }; };
+    const o = JSON.parse(JSON.stringify(p)), c0 = cls(p.base, p.H, p.L);
+    Object.assign(o, { params: par, custom: true, published: false, lines: { no_buy: r(c0.nb), no_sell: r(c0.ns) } });
+    Object.assign(o.status, { buy_ok: c0.buy_ok, sell_ok: c0.sell_ok, zone: c0.zone, flat: c0.flat });
+    if (o.roll && o.roll.next_base != null) { const c1 = cls(o.roll.next_base, o.roll.next_hi, o.roll.next_lo);
+      Object.assign(o.roll, { next_pos: r(c1.pos, 1), next_nobuy: r(c1.nb), next_nosell: r(c1.ns), next_buy_ok: c1.buy_ok, next_sell_ok: c1.sell_ok, next_zone: c1.zone, pos_jump: r(c1.pos - c0.pos, 1), changes_status: c1.buy_ok !== c0.buy_ok || c1.sell_ok !== c0.sell_ok }); }
+    (o.schedule || []).forEach((w) => { const c = cls(w.base, w.H, w.L); Object.assign(w, { pos: r(c.pos, 1), no_buy: r(c.nb), no_sell: r(c.ns), buy_ok: c.buy_ok, sell_ok: c.sell_ok, zone: c.zone, flat: c.flat }); });
+    if (o.spot && o.spot.basis != null) { const bs = o.spot.price != null ? o.spot.price - p.base : o.spot.basis; Object.assign(o.spot, { nobuy_cfd: r(c0.nb + bs), nosell_cfd: r(c0.ns + bs) }); }
+    return o;
+  }
+  window.RR_customPlan = customPlan;
+
   window.fetch = async function (u, opt) {
     const s = typeof u === "string" ? u : (u && u.url) || "";
     if (!s.startsWith("/api/")) return real(u, opt);
@@ -62,7 +84,8 @@
           (q.get("symbols") || "").split(",").forEach((x) => { if (all[x]) out[x] = all[x]; });
           return R({ ok: true, quotes: out });
         }
-        case "/api/mt5/plan": return R(await j("plan.json"));
+        case "/api/mt5/plan": return R(customPlan(await j("plan.json"), q));
+        case "/api/mt5/weather": return R(await j("weather.json"));
         case "/api/mt5/plans": return R(await j("plans.json"));
         case "/api/mt5/spot_hist": return R(await j("spot_hist.json"));
         case "/api/mt5/fut_hist": { const f = await j("fut_hist.json"); return R(f.sym === (q.get("sym") || "").toUpperCase() ? f : { ok: false, daily: [] }); }

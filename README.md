@@ -12,12 +12,13 @@
 | ไฟล์ | เนื้อหา |
 |---|---|
 | `contracts.json` | รายชื่อสัญญา NYMEX NG + สัญญาแรก |
-| `quotes.json` | ราคา future ล่าสุด + High/Low 1 เดือน ของแต่ละสัญญา (TradingView, ช้า ~10 นาที ณ เวลาส่งออก) |
+| `quotes.json` | ราคา future ล่าสุด + High/Low 1 เดือน ทุกสัญญา (TradingView, ช้า ~10 นาที ณ เวลาส่งออก) |
 | `snapshots.json` | snapshot ราคา future รายวัน (ใช้กับเส้นอดีตและ Diff) |
 | `plan.json` / `plans.json` | แผนกลยุทธ์วันนี้ / แผนที่ประกาศย้อนหลัง (เส้นไม่BUY/ไม่SELL, กึ่งกลาง H/L) |
 | `spot_daily.json` | ราคา spot Pepperstone NatGas รายวัน 1 ปี (สูง/ต่ำ/ปิด) |
 | `spot_hist.json` | ราคา spot รายวันย้อนถึงปี 2015 (ใช้ทำ Seasonal และแถบเลือกช่วงเวลา) |
 | `fut_hist.json` | ราคาปิดรายวันของสัญญาแรก ~3 เดือน |
+| `weather.json` | Weather Desk (มีเมื่อแหล่งข้อมูลภายนอกตอบ ไม่งั้นใช้ของรอบก่อน) |
 | `meta.json` | เวลาที่ส่งออก |
 
 เป็นข้อมูลประกอบการวิเคราะห์ ไม่ใช่คำแนะนำการลงทุน
