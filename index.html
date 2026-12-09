@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NatGas RoadRadar · เวอร์ชันแชร์</title>
+<link rel="stylesheet" href="app.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <button id="sideToggle" class="side-toggle" title="ซ่อน/แสดงแถบควบคุม" aria-label="toggle sidebar">«</button>
+    <span class="dot"></span>
+    <div>
+      <h1>NatGas Forward Dashboard</h1>
+      <p><b>Road</b> เส้น · <b>Radar</b> High/Low 2 แบบ · <b>RoadRadar</b> รวมจบในกราฟเดียว · auto ทุกวัน</p>
+    </div>
+  </div>
+  <div class="tabs" id="systemTabs">
+    <button class="tab active" data-sys="road">🛣️ Road</button>
+    <button class="tab" data-sys="radar">📡 Radar</button>
+    <button class="tab" data-sys="combo">🛰️ RoadRadar</button>
+    <button class="tab" data-sys="guide">📖 หลักการ</button>
+  </div>
+</header>
+
+<div id="banner" class="banner hidden"></div>
+
+<main>
+  <aside class="side">
+    <section class="panel">
+      <h2>ควบคุม</h2>
+      <div class="contracts" id="contractsInfo">กำลังค้นหาสัญญา NG…</div>
+      <div class="spotline" id="spotLine">Spot: —</div>
+      <div class="row" style="margin:8px 0">
+        <button id="btnPrev" class="ghost">◀ ก่อนหน้า</button>
+        <span id="windowLabel" class="winlabel">—</span>
+        <button id="btnNext" class="ghost">ถัดไป ▶</button>
+      </div>
+      <div class="row">
+        <label>เทียบอดีต
+          <select id="cmpWeeks">
+            <option value="last" selected>อัปเดตก่อนหน้า (last update)</option>
+            <option value="2">2 สัปดาห์ก่อน</option>
+            <option value="3">3 สัปดาห์ก่อน</option>
+            <option value="4">4 สัปดาห์ก่อน</option>
+            <option value="manual">เลือกวันเอง ↓</option>
+          </select>
+        </label>
+        <label>Snapshot อดีต
+          <select id="pastPick"><option value="">— อัตโนมัติ —</option></select>
+        </label>
+      </div>
+      <div class="row">
+        <label>รูปแบบ High/Low
+          <select id="hlStyle">
+            <option value="ibeam" selected>I-beam (เส้น+cap)</option>
+            <option value="box">กล่อง (box)</option>
+            <option value="hilo">เส้นบน/ล่าง</option>
+          </select>
+        </label>
+        <label>หน่วย Diff
+          <select id="diffMode">
+            <option value="abs" selected>$ (ส่วนต่างราคา)</option>
+            <option value="pct">% (เปลี่ยนแปลง)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row actions">
+        <button id="btnFetch" class="fetchbtn">🔄 ดึง TradingView</button>
+        <button id="btnSave" class="ghost">💾 บันทึก</button>
+      </div>
+      <div class="fetchstatus" id="fetchStatus">แหล่ง: TradingView (delayed ~10 นาที)</div>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="tAuto"> อัปเดตอัตโนมัติทุก
+        <select id="autoInt" style="margin-left:4px">
+          <option value="60">1 นาที</option>
+          <option value="120" selected>2 นาที</option>
+          <option value="300">5 นาที</option>
+          <option value="900">15 นาที</option>
+        </select>
+      </label>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="tSeriesHL" checked> แสดง High/Low 1 เดือน/สัญญา</label>
+      <label class="chk" style="margin-top:6px"><input type="checkbox" id="tHLValues" checked> &nbsp;↳ แสดงค่าตัวเลข H/L 1 เดือน</label>
+      <div class="chk" style="margin-top:8px;color:#94a3b8">เส้นประเทียบอดีต (overlay) — ซ้อนในกราฟ</div>
+      <label class="chk" style="margin-top:2px"><input type="checkbox" id="ovW1"> &nbsp;1 สัปดาห์ก่อน</label>
+      <label class="chk" style="margin-top:2px"><input type="checkbox" id="ovW2"> &nbsp;2 สัปดาห์ก่อน</label>
+      <label class="chk" style="margin-top:2px"><input type="checkbox" id="ovM1"> &nbsp;1 เดือนก่อน</label>
+      <div class="dbline" id="dbline">—</div>
+    </section>
+
+    <section class="panel" id="pricesPanel">
+      <div class="cb-head" style="margin-bottom:8px"><h2 style="margin:0">ราคา 12 สัญญาหน้า</h2></div>
+      <table class="inputs"><thead>
+        <tr><th>#</th><th>Symbol</th><th>ราคา $</th><th>ช่วง / หมดอายุ</th><th></th></tr></thead>
+        <tbody id="inputBody"></tbody>
+      </table>
+      <p class="hint" id="unitHint">หน่วยราคา: $/MMBtu (ดอลลาร์ต่อล้านบีทียู)</p>
+    </section>
+  </aside>
+
+  <div class="stack">
+    <section class="panel chartbox" id="boxCurrent">
+      <div class="cb-head"><h2 id="hCurrent">Current · วันนี้</h2><span class="cb-tag" id="tagCurrent"></span></div>
+      <div class="cb-sub" id="subCurrent"></div>
+      <div id="chartCurrent" class="chart-wrap"></div>
+      <p class="explain" id="expCurrent"></p>
+    </section>
+
+    <section class="panel chartbox" id="boxPast">
+      <div class="cb-head"><h2 id="hPast">Past · อดีต</h2><span class="cb-tag" id="tagPast"></span></div>
+      <div class="cb-sub" id="subPast"></div>
+      <div id="chartPast" class="chart-wrap"></div>
+      <p class="explain" id="expPast"></p>
+    </section>
+
+    <section class="panel chartbox" id="boxCompare">
+      <div class="cb-head"><h2>Compare · เทียบ Current กับ Past</h2><span class="cb-tag" id="tagCompare"></span></div>
+      <div class="cb-sub" id="subCompare"></div>
+      <div id="chartCompare" class="chart-wrap"></div>
+      <p class="explain" id="expCompare"></p>
+    </section>
+
+    <section class="panel chartbox" id="boxDiff">
+      <div class="cb-head"><h2 id="hDiff">Diff · ส่วนต่าง (ปัจจุบัน − อดีต)</h2><span class="cb-tag" id="tagDiff"></span></div>
+      <div class="cb-sub" id="subDiff"></div>
+      <div id="chartDiff" class="chart-wrap"></div>
+      <p class="explain" id="expDiff"></p>
+    </section>
+
+    <section class="panel principles" id="guidePanel">
+      <h2>📖 หลักการของกราฟ</h2>
+      <div id="principlesBody"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function(){
+  var KEY = "ng_side_collapsed";
+  var btn = document.getElementById("sideToggle");
+  function apply(c){
+    document.body.classList.toggle("side-collapsed", c);
+    if (btn){ btn.textContent = c ? "»" : "«"; btn.title = (c ? "แสดง" : "ซ่อน") + "แถบควบคุม"; }
+  }
+  var saved = false;
+  try { saved = localStorage.getItem(KEY) === "1"; } catch(e){}
+  apply(saved);
+  if (btn) btn.addEventListener("click", function(){
+    var c = !document.body.classList.contains("side-collapsed");
+    apply(c);
+    try { localStorage.setItem(KEY, c ? "1" : "0"); } catch(e){}
+  });
+})();
+</script>
+<script src="static.js"></script>
+<script src="app.js"></script>
+
+</body>
+</html>
