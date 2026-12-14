@@ -30,7 +30,7 @@ const state = {
   winStart: 0,
   syms: [...SAMPLE_SYMS], cur: [...SAMPLE_CUR], hi: SAMPLE_CUR.map(v=>+(v*1.08).toFixed(3)), lo: SAMPLE_CUR.map(v=>+(v*0.92).toFixed(3)),
   spot: null, spotSrc: null, spotInfo: null, baseYr: 2026, front: null, defaultStart: 0, plan: null, planErr: null, plans: [], planAt: 0, planBusy: false, monthPick: null,
-  system: "combo", cmpWeeks: "month", pastPick: "", showSeriesHL: true, show1mValues: true,
+  system: "combo", cmpWeeks: "month", pastPick: "", showSeriesHL: true, show1mValues: false,
   hlStyle: "ibeam", diffMode: "abs",
   db: {},
 };
@@ -127,7 +127,7 @@ const spanHL=wins=>[].concat(...wins.map(w=>w.ok?[w.lo,w.hi]:[]));
 const spotArr=()=>state.spot!=null?[state.spot]:[];
 
 // ═══════════════ DRAW ═══════════════
-function drawLine(sc,pts,o){ const pl=polyline(pts.map(p=>p.v),sc.x,sc.y,{stroke:o.color,"stroke-width":2.4,...(o.dash?{"stroke-dasharray":o.dash}:{})}); if(pl)sc.svg.appendChild(pl); if(o.dots)pts.forEach(p=>{ if(p.v!=null)sc.svg.appendChild(el("circle",{cx:sc.x(p.k),cy:sc.y(p.v),r:2.4,fill:o.color})); }); if(o.values)pts.forEach(p=>{ if(p.v!=null)sc.svg.appendChild(el("text",{x:sc.x(p.k),y:sc.y(p.v)-9,fill:o.color,"font-size":9,"text-anchor":"middle"},p.v.toFixed(2))); }); else if(o.label){ const v=pts.filter(p=>p.v!=null); if(v.length){const l=v[v.length-1]; sc.svg.appendChild(el("text",{x:sc.x(l.k),y:sc.y(l.v)-8,fill:o.color,"font-size":10,"text-anchor":"middle"},l.v.toFixed(3)));} } }
+function drawLine(sc,pts,o){ const pl=polyline(pts.map(p=>p.v),sc.x,sc.y,{stroke:o.color,"stroke-width":2.4,...(o.dash?{"stroke-dasharray":o.dash}:{})}); if(pl)sc.svg.appendChild(pl); if(o.dots)pts.forEach(p=>{ if(p.v!=null)sc.svg.appendChild(el("circle",{cx:sc.x(p.k),cy:sc.y(p.v),r:2.4,fill:o.color})); }); if(o.values)pts.forEach(p=>{ if(p.v!=null&&p.k!==o.skipValueAt)sc.svg.appendChild(el("text",{x:sc.x(p.k),y:sc.y(p.v)-9,fill:o.color,"font-size":9,"text-anchor":"middle"},p.v.toFixed(2))); }); else if(o.label){ const v=pts.filter(p=>p.v!=null); if(v.length){const l=v[v.length-1]; sc.svg.appendChild(el("text",{x:sc.x(l.k),y:sc.y(l.v)-8,fill:o.color,"font-size":10,"text-anchor":"middle"},l.v.toFixed(3)));} } }
 // range mark honoring H/L style
 // caps: capHiLo=true → High red / Low green (used for H/L 1 เดือน only);
 // otherwise caps use the series color (H/L 6 เดือนหน้า stays teal as before)
@@ -181,7 +181,7 @@ function radarLegend(withPast){ const l=[{color:C_WIN,label:"H/L 6 เดือ�
 function renderRadar(cur,past){
   const w=computeRadar(cur),pw=past?computeRadar(past.cur):null;
   const hl=state.showSeriesHL,cHi=state.hi,cLo=state.lo;
-  scChart("chartCurrent",N,yDomain([spanHL(w),hl?cHi:[],hl?cLo:[],spotArr()]),{bg:true,legend:radarLegend(false),spot:state.spot,spotSlot:true,spotConnectTo:cur.find(v=>v!=null)},sc=>{ if(hl)drawSeriesHL(sc,cur,cHi,cLo,{values:state.show1mValues}); drawWindowBars(sc,w,{color:C_WIN,mean:true,meanLine:true,showBase:true,showPct:true,values:true}); });
+  scChart("chartCurrent",N,yDomain([spanHL(w),hl?cHi:[],hl?cLo:[],spotArr()]),{bg:true,legend:radarLegend(false),spot:state.spot,spotSlot:true,spotConnectTo:cur.find(v=>v!=null)},sc=>{ if(hl)drawSeriesHL(sc,cur,cHi,cLo,{values:state.show1mValues}); drawWindowBars(sc,w,{color:C_WIN,mean:true,meanLine:true,showBase:true,showPct:true,values:state.show1mValues}); });
   scChart("chartPast",N,past?yDomain([spanHL(pw),hl&&past.hi?past.hi:[],hl&&past.lo?past.lo:[],spotArr()]):[0,1],{bg:true,legend:radarLegend(false),spot:state.spot,spotSlot:true,spotConnectTo:past?past.cur.find(v=>v!=null):null},sc=>{ if(!pw)return empty(sc); if(hl&&past.hi)drawSeriesHL(sc,past.cur,past.hi,past.lo,{color:C_PAST,values:state.show1mValues}); drawWindowBars(sc,pw,{color:C_WIN,mean:true,meanLine:true,showBase:true}); });
   scChart("chartCompare",N,yDomain([spanHL(w),pw?spanHL(pw):[],spotArr()]),{bg:true,legend:radarLegend(true),spot:state.spot,spotSlot:true,spotConnectTo:cur.find(v=>v!=null)},sc=>{ if(!pw)return empty(sc); drawWindowBars(sc,pw,{color:C_PAST,dash:"4 4",showBase:true}); drawWindowBars(sc,w,{color:C_WIN,showBase:true,mean:true,meanLine:true}); });
   const d=pw?diffOf(w.map(x=>x.base),pw.map(x=>x.base)):[];
@@ -190,7 +190,7 @@ function renderRadar(cur,past){
 // ═══════════════ RoadRadar: แกนเวลา อดีต · ปัจจุบัน · อนาคต + Seasonal + เหตุการณ์ข้างหน้า ═══════════════
 // แกน x เป็นเดือนต่อเนื่อง: อดีต = spot ย้อนหลัง RR_PAST_MONTHS เดือน · ปัจจุบัน = spot เดือนนี้ · อนาคต = ราคา future 12 สัญญา (เดือนส่งมอบ)
 const RR_PAST_MONTHS=2, RR_MONTH_BACK=6, C_SEAS="#a3e635", C_SPOTW="#f8fafc", C_PASTL="#93c5fd";   // RoadRadar: spot = ขาว · อดีต = ฟ้าอ่อน
-const RR_Z={past:{col:"#94a3b8",bg:0.08,label:"◀ อดีต · spot 2 เดือน"},now:{col:C_SPOT,bg:0.13,label:"ปัจจุบัน"},future:{col:C_PRICE,label:"อนาคต · ราคา future 12 สัญญา ▶"}};
+const RR_Z={past:{col:"#94a3b8",bg:0.08,label:"◀ Spot · Past 2M"},now:{col:C_SPOT,bg:0.13,label:"Now"},future:{col:C_PRICE,label:"Futures · 12 Contracts ▶"}};
 const RR_LV={urgent:"#f87171",warn:"#fbbf24",info:"#94a3b8"};
 function rrCols(){
   const t=todayUTC(), y=t.getUTCFullYear(), m=t.getUTCMonth()+1, out=[];
@@ -204,6 +204,10 @@ function rrCols(){
 // วันที่ → ตำแหน่ง x ภายในช่องของเดือนนั้น (null = เดือนนั้นไม่อยู่บนแกน)
 function rrXDate(cols,colX,colW,ms){ const d=new Date(ms), yy=d.getUTCFullYear(), mm=d.getUTCMonth()+1; const i=cols.findIndex(c=>c.yr===yy&&c.mon===mm); if(i<0)return null; const dim=new Date(Date.UTC(yy,mm,0)).getUTCDate(); return colX(i)-colW/2+colW*((d.getUTCDate()-0.5)/dim); }
 const rrISO=ms=>new Date(ms).toISOString().slice(0,10);
+function rrDateEN(iso,withYear=false){
+  const [year,month,day]=iso.split("-");
+  return Number(day)+" "+MONTH_SHORT[Number(month)]+(withYear?" "+year:"");
+}
 // ราคา spot ตอนนี้ = Pepperstone สดจาก MT5 (สำรอง: TradingView PEPPERSTONE:NATGAS → ราคาล่าสุดที่ backend บันทึก)
 function rrSpotNow(){
   if(state.spot!=null) return {v:state.spot,src:state.spotSrc==="mt5"?"Pepperstone (MT5 สด)":"Pepperstone (TradingView)",live:true};
@@ -219,23 +223,25 @@ function rrSpotSeries(cols){
   return out;
 }
 function rrSeasonVals(cols){ const s=state.spotSeas; if(!s||!s.months||!planShow("seasonal"))return null; const v=cols.map(c=>{ const m=s.months[String(c.mon)]; return m&&m.avg!=null?+m.avg:null; }); return v.some(x=>x!=null)?v:null; }
-// Seasonal รายวันบนแกนเดือนต่อเนื่อง: ทุกวันของทุกช่อง (อดีต/ปัจจุบัน/อนาคต) ใช้ค่าเฉลี่ยของ "เดือน-วัน" นั้น · ช่องที่เดือนไม่ต่อกันจะตัดเส้น
-// Seasonal 3 ปี แบบ TradingView Seasonals: % เปลี่ยนจากราคาปิดวันทำการแรกของปี เฉลี่ย 3 ปี (backend: daily.pct)
-// เส้นบนกราฟ = เริ่มที่ราคา spot ตอนนี้ แล้วเดินตาม % เฉลี่ยตามฤดูกาลไปข้างหน้า (ข้ามปีต่อจากระดับ 31 ธ.ค.) — ไม่ใช่การพยากรณ์
+// เทียบเส้น Seasonal กับราคา spot วันนี้และต่อระดับราคาที่รอยต่อปี
 const rrPctBase=()=>{ try{ return localStorage.getItem("rr.seas.pctbase")==="now"?"now":"tv"; }catch{ return "tv"; } };
 const rrPctBaseSet=v=>{ try{ localStorage.setItem("rr.seas.pctbase",v); }catch{} };
-function rrSeasonPct(ms){ const d=state.spotSeas&&state.spotSeas.daily; if(!d||!d.pct)return null; if(!d._ix){ d._ix={}; d.md.forEach((k,i)=>{ d._ix[k]=i; }); } let k=rrISO(ms).slice(5); if(k==="02-29")k="02-28"; const i=d._ix[k]; return i==null||d.pct[i]==null?null:d.pct[i]/100; }
-function rrSeasonProj(cols,xDate,anchor){
-  const d=state.spotSeas&&state.spotSeas.daily; if(!d||!d.pct||!planShow("seasonal")||anchor==null)return null;
-  const t0=todayUTC().getTime(), last=cols[cols.length-1], end=Date.UTC(last.yr,last.mon,0);
-  let yr=new Date(t0).getUTCFullYear(), base=rrSeasonPct(t0), carry=anchor, lvl=anchor; if(base==null)return null;
+function rrSeasonPct(ms){ const d=state.spotSeas&&state.spotSeas.daily; if(!d||!d.pct)return null; if(!d._ix){ d._ix={}; d.md.forEach((k,i)=>{ d._ix[k]=i; }); } let k=rrISO(ms).slice(5); if(k==="02-29"&&d._ix[k]==null)k="02-28"; const i=d._ix[k]; return i==null||d.pct[i]==null?null:d.pct[i]/100; }
+function rrSeasonProj(cols,xDate,anchor,range){
+  const daily=state.spotSeas?.daily;
+  if(!daily?.pct||!planShow("seasonal")||!Number.isFinite(anchor))return null;
+  const today=todayUTC(), year=today.getUTCFullYear(), base=rrSeasonPct(today.getTime());
+  const yearEnd=rrSeasonPct(Date.UTC(year,11,31));
+  if(base==null||base<=-1||yearEnd==null||yearEnd<=-1)return null;
+  const first=cols[0], last=cols[cols.length-1];
+  const {t0,t1}=range||{t0:Date.UTC(first.yr,first.mon-1,1),t1:Date.UTC(last.yr,last.mon,1)};
   const out=[];
-  for(let ms=t0;ms<=end;ms+=864e5){
-    const dt=new Date(ms), y=dt.getUTCFullYear(); if(y!==yr){ carry=lvl; base=0; yr=y; }      // ขึ้นปีใหม่: ต่อจากระดับ 31 ธ.ค. (ทุกปีเริ่ม 0%)
-    const p=rrSeasonPct(ms); if(p==null){ out.push(null); continue; }
-    lvl=carry*(1+p)/(1+base);
-    const x=xDate(ms), i=x==null?-1:cols.findIndex(c=>c.yr===y&&c.mon===dt.getUTCMonth()+1);
-    out.push(x==null?null:{x,v:lvl,ms,p,c:cols[i],i});
+  for(let ms=t0;ms<t1;ms+=864e5){
+    const date=new Date(ms), yr=date.getUTCFullYear(), p=rrSeasonPct(ms), x=xDate(ms);
+    if(x==null||p==null){ out.push(null); continue; }
+    const v=anchor/(1+base)*(1+yearEnd)**(yr-year)*(1+p);
+    const i=cols.findIndex(c=>c.yr===yr&&c.mon===date.getUTCMonth()+1);
+    out.push({x,v,ms,p,c:cols[i],i});
   }
   return out.some(Boolean)?out:null;
 }
@@ -290,13 +296,17 @@ const rrLS=(k,v)=>{ try{ if(v===undefined)return localStorage.getItem(k); if(v==
 
 // ── แกน % ของ Seasonal (ใช้ทั้งกราฟหลักและกราฟขยาย) — คลิกปุ่มสลับฐาน: แบบ TradingView (จากต้นปี) ⇄ จาก spot วันนี้
 function rrPctAxis(svg,seasPts,o){
-  const pts=(seasPts||[]).filter(Boolean); if(!pts.length)return; const {xa,RA,top,bot,dom,Y}=o, p0=pts[0], ny=todayUTC().getUTCFullYear()+1, jan=pts.find(p=>rrISO(p.ms)===ny+"-01-01");
-  const pb=rrPctBase()==="now"?{B:p0.v,short:"spot วันนี้",long:"0% = ราคา spot วันนี้ "+p0.v.toFixed(2)}:jan?{B:jan.v,short:"ต้นปี "+String(ny).slice(2),long:"แบบ TradingView: 0% = ระดับต้นปี "+ny+" ("+jan.v.toFixed(2)+")"}:{B:p0.v/(1+p0.p),short:"ต้นปี "+String(ny-1).slice(2),long:"แบบ TradingView: 0% = ระดับต้นปี "+(ny-1)};
+  const pts=(seasPts||[]).filter(Boolean); if(!pts.length)return; const {xa,RA,top,bot,dom,Y}=o, ny=todayUTC().getUTCFullYear()+1, today=pts.find(p=>p.ms===todayUTC().getTime()), spot=rrSpotNow()?.v??today?.v;
+  if(!Number.isFinite(spot))return;
+  const base=rrSeasonPct(todayUTC().getTime()), yearEnd=rrSeasonPct(Date.UTC(ny-1,11,31));
+  if(base==null||yearEnd==null||base<=-1)return;
+  const jan=spot*(1+yearEnd)/(1+base);
+  const pb=rrPctBase()==="now"?{B:spot,short:"Spot",long:"0% = current spot "+spot.toFixed(2)}:{B:jan,short:"Jan "+String(ny).slice(2),long:"0% = Jan "+ny+" ("+jan.toFixed(2)+")"};
   const lo=dom[0]/pb.B-1, hi=dom[1]/pb.B-1, st=[0.02,0.05,0.1,0.2,0.25,0.5,1,2].find(v=>(hi-lo)/v<=7)||5;
   svg.appendChild(el("line",{x1:xa,y1:top,x2:xa,y2:bot,stroke:C_SEAS,"stroke-width":1,opacity:0.5}));
   for(let i=Math.ceil(lo/st-1e-9);i*st<=hi+1e-9;i++){ const v=i*st, yy=Y(pb.B*(1+v)); svg.appendChild(el("line",{x1:xa,y1:yy,x2:xa+4,y2:yy,stroke:C_SEAS,"stroke-width":1}));
     svg.appendChild(el("text",{x:xa+6,y:yy+3.5,fill:C_SEAS,"font-size":i===0?9:8.5,"font-weight":i===0?"bold":"normal","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3,"data-pct":v},(v>0?"+":"")+Math.round(v*100)+"%")); }
-  const g=el("g",{style:"cursor:pointer"}); g.appendChild(el("title",{},"แกน % ของเส้น Seasonal · "+pb.long+"\nคลิกเพื่อสลับฐาน: แบบ TradingView (จากต้นปี) ⇄ จาก spot วันนี้"));
+  const g=el("g",{style:"cursor:pointer"}); g.appendChild(el("title",{},"Seasonal % · "+pb.long+"\nClick to switch between year start and current spot"));
   g.appendChild(el("rect",{x:xa+1,y:bot+3,width:RA-2,height:24,rx:4,fill:C_SEAS,"fill-opacity":0.12,stroke:C_SEAS,"stroke-opacity":0.5}));
   g.appendChild(el("text",{x:xa+RA/2,y:bot+13,fill:C_SEAS,"font-size":8,"font-weight":"bold","text-anchor":"middle"},"% ⇄")); g.appendChild(el("text",{x:xa+RA/2,y:bot+23,fill:C_SEAS,"font-size":6.8,"text-anchor":"middle"},pb.short));
   g.addEventListener("click",()=>{ rrPctBaseSet(rrPctBase()==="now"?"tv":"now"); renderAll(); }); svg.appendChild(g);
@@ -327,7 +337,12 @@ function rrSlider(host,o){
 }
 // ปีที่ใช้คิด Seasonal (ค่าเริ่มต้น = 3 ปีเต็มล่าสุด)
 function rrSeasYears(){ const ly=todayUTC().getUTCFullYear()-1, m=String(rrLS("rr.seas.years")||"").match(/^(\d{4})-(\d{4})$/); if(m){ const a=Math.max(2015,+m[1]), b=Math.min(ly,+m[2]); if(a<=b)return {a,b,set:true}; } return {a:ly-2,b:ly,set:false}; }
-const rrSeasName=()=>{ const d=state.spotSeas&&state.spotSeas.daily, n=d&&d.years?d.years.length:(state.spotSeas&&state.spotSeas.years||[]).length||3; return "Seasonal "+n+" ปี"; };
+function rrSeasonYearCount(){
+  return state.spotSeas?.daily?.years?.length||state.spotSeas?.years?.length||3;
+}
+const rrSeasName=()=>`Seasonal ${rrSeasonYearCount()} ปี`;
+const rrSeasonLabel=()=>`Seasonal ${rrSeasonYearCount()}Y`;
+const rrSpotAvgLabel=days=>`Spot Avg ${days}D`;
 // Alert เส้น Seasonal: ดูทิศทาง 7/14/30 วันของแต่ละปี แล้วใช้ spot เทียบ Avg14 เป็นตัวยืนยันเท่านั้น
 function rrSeasonFwd(arr,days){
   const d=state.spotSeas&&state.spotSeas.daily; if(!d||!d.md||!arr)return null;
@@ -431,8 +446,8 @@ function rrExtraCss(){ if(getEl("rrExtraCss"))return; const st=document.createEl
   .rr-exp{border:1px solid #334155!important;background:#111827!important;color:#cbd5e1!important;border-radius:9px!important;padding:3px 12px!important;font-size:11px!important;font-weight:700!important;font-family:inherit!important;cursor:pointer!important;white-space:nowrap}
   .rr-full{position:fixed!important;inset:8px!important;z-index:99990!important;overflow:auto!important;max-width:none!important;max-height:none!important;width:auto!important;height:auto!important;margin:0!important;background:#080d18!important;box-shadow:0 0 0 9999px #000c!important;border:1px solid #475569!important;border-radius:12px!important;padding:12px!important}
   body.rr-full-lock{overflow:hidden!important}.rr-ghost{position:fixed;z-index:99999;pointer-events:none;background:${C_OV};color:#2a0410;font:700 12px sans-serif;border-radius:9px;padding:3px 10px;box-shadow:0 4px 14px #0008} svg.rr-over{outline:2px dashed ${C_OV};outline-offset:-2px;border-radius:8px}`; document.head.appendChild(st); }
-function rrExpandBind(host){ if(!host)return; let row=host.querySelector(":scope > .rr-exp-row"); if(row){ host.appendChild(row); return; } row=document.createElement("div"); row.className="rr-exp-row"; const b=document.createElement("button"); b.type="button"; b.className="rr-exp"; b.textContent="⛶ ขยาย"; b.title="ขยายกราฟเต็มหน้าจอ";
-  b.addEventListener("click",e=>{ e.preventDefault(); e.stopPropagation(); const on=host.classList.toggle("rr-full"); b.textContent=on?"↙ ย่อ":"⛶ ขยาย"; document.body.classList.toggle("rr-full-lock",!!document.querySelector(".rr-full")); }); row.appendChild(b); host.appendChild(row); }
+function rrExpandBind(host){ if(!host)return; let row=host.querySelector(":scope > .rr-exp-row"); if(row){ host.appendChild(row); return; } row=document.createElement("div"); row.className="rr-exp-row"; const b=document.createElement("button"); b.type="button"; b.className="rr-exp"; b.textContent="⛶ Expand"; b.title="Expand chart";
+  b.addEventListener("click",e=>{ e.preventDefault(); e.stopPropagation(); const on=host.classList.toggle("rr-full"); b.textContent=on?"↙ Collapse":"⛶ Expand"; document.body.classList.toggle("rr-full-lock",!!document.querySelector(".rr-full")); }); row.appendChild(b); host.appendChild(row); }
 function rrExpandEnsure(){ document.querySelectorAll(".chartbox").forEach(rrExpandBind); }
 const rrDetailOpen=()=>{ try{ return localStorage.getItem("rr.detail.open")!=="0"; }catch{ return true; } };
 // ค่าเฉลี่ยเคลื่อนที่รายวัน: ณ แต่ละวัน = เฉลี่ยราคาปิดในช่วง N วันปฏิทินย้อนหลัง (กติกาเดียวกับ /api/spot_avg)
@@ -448,21 +463,21 @@ function rrDetail(cols,host,pRoad){
     #rrDetail .rd-h{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;cursor:pointer;user-select:none}
     #rrDetail .rd-h b{font-size:13px} #rrDetail .rd-h span{color:var(--muted,#94a3b8)} #rrDetail .rd-h i{font-style:normal;font-family:var(--fx-num,inherit);color:#e5e7eb}
     #rrDetail svg{width:100%;height:auto;display:block;margin-top:4px}`; document.head.appendChild(st); }
-  const mode=rrDetailMode(), ON=planShow, open=rrDetailOpen(), fp=v=>(+v).toFixed(3), fd=iso=>thDate(iso).replace(/ \d{4}$/,"");
+  const mode=rrDetailMode(), ON=planShow, open=rrDetailOpen(), fp=v=>(+v).toFixed(3), fd=rrDateEN;
   // ── ช่วงเวลา: อัตโนมัติ = ต้นเดือนแรกของอดีต → สิ้นเดือนของสัญญาแรก (ถ้าอยู่ไม่เกิน 2 เดือนจากเดือนนี้) · เลือกเองได้ด้วยแถบ
   const c0=cols[0], iNow=cols.findIndex(c=>c.zone==="now"), atFront=state.syms[0]===state.fullList[firstActiveIdx(state.fullList)], f0=symParse(state.syms[0]), cN=cols[iNow], today=todayUTC().getTime();
   const endMon=f0&&atFront&&(f0.yr*12+f0.mon)-(cN.yr*12+cN.mon)<=2?{yr:f0.yr,mon:f0.mon}:{yr:cN.yr,mon:cN.mon}, cL=cols[cols.length-1], maxT=Date.UTC(cL.yr,cL.mon,1), auto={t0:Date.UTC(c0.yr,c0.mon-1,1),t1:Date.UTC(endMon.yr,endMon.mon,1)};
   const rg=mode==="m"?Object.assign({set:false},auto):rrDetailRange(auto,maxT), t0=rg.t0, t1=rg.t1; { const dl=state.spotHist&&state.spotHist.daily; if(dl&&dl.length&&rrISO(t0)<dl[0].date)rrFullEnsure(); }
   const ser=rrSerRange(t0,t1);
-  if(ser.length<2){ box.innerHTML=`<div class="rd-h"><b>🔍 ขยายรายวัน</b><span>ยังไม่มีข้อมูลราคารายวันพอแสดง</span></div>`; return; }
+  if(ser.length<2){ box.innerHTML=`<div class="rd-h"><b>Daily Detail</b><span>Not enough daily prices</span></div>`; return; }
   const first=ser[0], last=ser[ser.length-1], chg=last.v-first.v;
   const hiOf=p=>p.hi!=null?+p.hi:p.v, loOf=p=>p.lo!=null?+p.lo:p.v, hiP=ser.reduce((a,b)=>hiOf(b)>hiOf(a)?b:a), loP=ser.reduce((a,b)=>loOf(b)<loOf(a)?b:a);
   const rng=ser.filter(p=>p.hi!=null&&p.lo!=null), rngC=rng.filter(p=>!p.live), avgR=rngC.length?rngC.reduce((a,p)=>a+(+p.hi-+p.lo),0)/rngC.length:null;
-  box.innerHTML=`<div class="rd-h" id="rrDetailHead" title="คลิกเพื่อ${open?"ย่อ":"ขยาย"}"><b>🔍 ${mode==="m"?"ขยายรายเดือน: spot "+RR_MONTH_BACK+" เดือน → ปัจจุบัน → future 12 สัญญา":(rg.set?"ขยายรายวัน: "+thDate(rrISO(t0))+" → "+thDate(rrISO(t1-864e5)):"ขยายรายวัน: อดีต 2 เดือน → ปัจจุบัน → สัญญาแรก")} ${open?"▾":"▸"}</b>
-    <span>spot ${fd(first.date)} → ${fd(last.date)} (${ser.length} วันทำการ)</span>
-    <span>เปลี่ยน <i style="color:${chg>=0?UP:DN}">${chg>=0?"+":""}${chg.toFixed(3)} (${chg>=0?"+":""}${(chg/first.v*100).toFixed(1)}%)</i></span>
-    <span>สูงสุด <i>${fp(hiOf(hiP))}</i> ${fd(hiP.date)}</span><span>ต่ำสุด <i>${fp(loOf(loP))}</i> ${fd(loP.date)}</span>
-    ${avgR!=null?`<span>แกว่งเฉลี่ย/วัน <i>${avgR.toFixed(3)}</i></span>`:""}<div class="rd-b"><button type="button" data-rdm="d" class="${mode==="d"?"on":""}">รายวัน</button><button type="button" data-rdm="m" class="${mode==="m"?"on":""}">รายเดือน</button></div></div>`;
+  box.innerHTML=`<div class="rd-h" id="rrDetailHead" title="${open?"Collapse":"Expand"}"><b>${mode==="m"?"Monthly Detail":"Daily Detail · "+rrDateEN(rrISO(t0))+"–"+rrDateEN(rrISO(t1-864e5),true)} ${open?"▾":"▸"}</b>
+    <span>Spot ${fd(first.date)} → ${fd(last.date)} (${ser.length} trading days)</span>
+    <span>Change <i style="color:${chg>=0?UP:DN}">${chg>=0?"+":""}${chg.toFixed(3)} (${chg>=0?"+":""}${(chg/first.v*100).toFixed(1)}%)</i></span>
+    <span>High <i>${fp(hiOf(hiP))}</i> ${fd(hiP.date)}</span><span>Low <i>${fp(loOf(loP))}</i> ${fd(loP.date)}</span>
+    ${avgR!=null?`<span>Avg Daily Range <i>${avgR.toFixed(3)}</i></span>`:""}<div class="rd-b"><button type="button" data-rdm="d" class="${mode==="d"?"on":""}">Daily</button><button type="button" data-rdm="m" class="${mode==="m"?"on":""}">Monthly</button></div></div>`;
   rrExpandBind(box,getEl("rrDetailHead"));
   box.querySelectorAll("[data-rdm]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); try{ localStorage.setItem("rr.detail.mode",b.dataset.rdm); localStorage.setItem("rr.detail.open","1"); }catch{} renderAll(); }));
   getEl("rrDetailHead").addEventListener("click",()=>{ try{ localStorage.setItem("rr.detail.open",rrDetailOpen()?"0":"1"); }catch{} renderAll(); });
@@ -470,18 +485,18 @@ function rrDetail(cols,host,pRoad){
   if(mode==="m")return rrDetailMonthly(box,cols,pRoad);
   // ── แถบเลือก: ช่วงเวลาบนกราฟ + ปีที่ใช้คิด Seasonal
   { const yr=ms=>new Date(ms).getUTCFullYear(), ticks=[]; for(let y=2015;y<=yr(maxT);y+=2)ticks.push([Date.UTC(y,0,1),y]);
-    rrSlider(box,{id:"time",name:"ช่วงเวลาบนกราฟ",min:Date.UTC(2015,0,1),max:maxT,a:t0,b:t1,span:14*864e5,ticks,snap:v=>Math.round(v/864e5)*864e5,fmt:(a,b)=>thDate(rrISO(a))+" – "+thDate(rrISO(b)),on:(a,b)=>{ rrLS("rr.detail.range",rrISO(a)+","+rrISO(b)); renderAll(); }});
-    const pr=document.createElement("div"); pr.className="rr-pre"; pr.innerHTML=[["","2 เดือน"],["6","6 เดือน"],["12","1 ปี"],["36","3 ปี"],["all","ทั้งหมด (2015)"]].map(p=>`<button type="button" data-pre="${p[0]}" class="${p[0]===""&&!rg.set?"on":""}">${p[1]}</button>`).join(""); box.appendChild(pr);
+    rrSlider(box,{id:"time",name:"Chart Range",min:Date.UTC(2015,0,1),max:maxT,a:t0,b:t1,span:14*864e5,ticks,snap:v=>Math.round(v/864e5)*864e5,fmt:(a,b)=>rrDateEN(rrISO(a))+" – "+rrDateEN(rrISO(b),true),on:(a,b)=>{ rrLS("rr.detail.range",rrISO(a)+","+rrISO(b)); renderAll(); }});
+    const pr=document.createElement("div"); pr.className="rr-pre"; pr.innerHTML=[["","2M"],["6","6M"],["12","1Y"],["36","3Y"],["all","All (2015)"]].map(p=>`<button type="button" data-pre="${p[0]}" class="${p[0]===""&&!rg.set?"on":""}">${p[1]}</button>`).join(""); box.appendChild(pr);
     pr.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ const k=b.dataset.pre, n=new Date(today); rrLS("rr.detail.range",k===""?null:rrISO(k==="all"?Date.UTC(2015,0,1):Date.UTC(n.getUTCFullYear(),n.getUTCMonth()-(+k),1))+","+rrISO(auto.t1)); renderAll(); }));
     const sy=rrSeasYears(), ly=yr(today)-1, yt=[]; for(let y=2015;y<=ly;y+=2)yt.push([y,y]); if((ly-2015)%2)yt.push([ly,ly]);
-    rrSlider(box,{id:"years",name:"ปีที่ใช้คิด Seasonal",min:2015,max:ly,a:sy.a,b:sy.b,span:0,ticks:yt,snap:v=>Math.round(v),fmt:(a,b)=>{ const u=state.spotSeas&&state.spotSeas.daily&&state.spotSeas.daily.years; return a+"–"+b+(u&&u.length<b-a+1&&a===sy.a&&b===sy.b?" (ข้อมูลพอ "+u.length+" ปี)":""); },on:(a,b)=>{ rrLS("rr.seas.years",a===ly-2&&b===ly?null:a+"-"+b); state.saAt=0; spotAvgFetch(); renderAll(); }}); }
-  const W=990,H=372,padL=58,padR=74,RA=30,top=52,bot=H-60, nDays=(t1-t0)/864e5, dense=nDays>170;
+    rrSlider(box,{id:"years",name:"Seasonal Years",min:2015,max:ly,a:sy.a,b:sy.b,span:0,ticks:yt,snap:v=>Math.round(v),fmt:(a,b)=>{ const u=state.spotSeas&&state.spotSeas.daily&&state.spotSeas.daily.years; return a+"–"+b+(u&&u.length<b-a+1&&a===sy.a&&b===sy.b?" ("+u.length+"Y of data)":""); },on:(a,b)=>{ rrLS("rr.seas.years",a===ly-2&&b===ly?null:a+"-"+b); state.saAt=0; spotAvgFetch(); renderAll(); }}); }
+  const W=990,H=372,padL=58,padR=64,RA=34,top=52,bot=H-60, nDays=(t1-t0)/864e5, dense=nDays>170;
   const X=ms=>padL+(ms-t0)/(t1-t0)*(W-padL-padR), XD=ms=>X(ms+432e5), dayW=(W-padL-padR)/((t1-t0)/864e5);
   // ── ข้อมูลรายวันทุกเส้น
   const sNow=rrSpotNow(), sa=spotAvgOn()?state.spotAvg:null, N=sa?sa.days:spotAvgDays(), ma=ON("spotavg")?rrMovAvg(rrDailyAll(),N):{}, ovD=rrOv("d");
   const maPts=ser.filter(p=>ma[p.date]).map(p=>({ms:p.ms,v:p.live?null:ma[p.date].v,date:p.date})).filter(p=>p.v!=null);
   if(sa&&sNow&&today<t1)maPts.push({ms:today,v:sa.avg,date:rrISO(today),live:true});          // วันนี้ = ค่าเฉลี่ยปัจจุบัน (รวมราคาสด)
-  const seasAll=(rrSeasonProj(cols,ms=>XD(ms),sNow?sNow.v:null)||[]).filter(Boolean), seasP=seasAll.filter(p=>p.ms<t1);
+  const seasAll=(rrSeasonProj(cols,XD,sNow?sNow.v:null,{t0,t1})||[]), seasP=seasAll.filter(Boolean);
   const rN=(()=>{ if(!sNow||!atFront)return null; const vs=[sNow.v,...state.cur.slice(0,6)]; if(vs.some(v=>v==null||isNaN(v)))return null; return {hi:Math.max(...vs),lo:Math.min(...vs),mean:vs.reduce((a,b)=>a+b,0)/7}; })();
   const futK=atFront?state.syms.map((sm,k)=>{ const q=symParse(sm); return q&&state.cur[k]!=null?{k,q,ms:Date.UTC(q.yr,q.mon-1,15),v:+state.cur[k],hi:state.hi[k],lo:state.lo[k],sym:shortSym(sm)}:null; }).filter(o=>o&&o.ms>=t0&&o.ms<t1):[], winK=ON("win")?computeRadar(state.cur).filter(w=>w.ok&&futK.some(o=>o.k===w.k)):[];
   const bbD=[...ser.map(p=>({ms:p.ms,hi:hiOf(p),lo:loOf(p)})),...futK.map(o=>({ms:o.ms,hi:o.hi,lo:o.lo}))].filter(o=>o.hi!=null&&o.lo!=null).sort((a,b)=>a.ms-b.ms);
@@ -494,44 +509,55 @@ function rrDetail(cols,host,pRoad){
   const byY=nDays>430, nowA=Date.UTC(cN.yr,cN.mon-1,1), nowB=Date.UTC(cN.yr,cN.mon,1);
   for(let m=0, ms=t0; ms<t1; m++){ const d=new Date(ms), y=d.getUTCFullYear(), mo=d.getUTCMonth()+1, nx=Math.min(t1,byY?Date.UTC(y+1,0,1):Date.UTC(y,mo,1)), now=!byY&&ms>=nowA&&ms<nowB, fu=ms>=nowB, col=now?C_SPOT:fu?C_PRICE:"#94a3b8", w=X(nx)-X(ms);
     svg.appendChild(el("rect",{x:X(ms),y:top,width:w,height:bot-top,fill:col,opacity:now?0.10:fu?0.08:(m%2?0.07:0.035)}));
-    if(w>26)svg.appendChild(el("text",{x:X(ms)+w/2,y:top-30,fill:now?C_SPOT:fu?C_PRICE:"#cbd5e1","font-size":w<50?9:11,"font-weight":"bold","text-anchor":"middle"},byY?y:TH_MON[mo]+" "+String(y).slice(2)+(w<90?"":now?" · ปัจจุบัน":fu?" · อนาคต":" · อดีต"))); ms=nx; }
+    if(w>26)svg.appendChild(el("text",{x:X(ms)+w/2,y:top-30,fill:now?C_SPOT:fu?C_PRICE:"#cbd5e1","font-size":w<50?9:11,"font-weight":"bold","text-anchor":"middle"},byY?y:MONTH_SHORT[mo]+" "+String(y).slice(2)+(w<90?"":now?" · Now":fu?" · Futures":" · Past"))); ms=nx; }
   if(byY&&nowB>t0&&nowA<t1)svg.appendChild(el("rect",{x:X(Math.max(t0,nowA)),y:top,width:Math.max(2,X(Math.min(t1,nowB))-X(Math.max(t0,nowA))),height:bot-top,fill:C_SPOT,opacity:0.16}));
   for(let t=0;t<=4;t++){ const v=dom[0]+(dom[1]-dom[0])*t/4, yy=Y(v); svg.appendChild(el("line",{x1:padL,y1:yy,x2:W-padR,y2:yy,stroke:"#1f2937","stroke-width":1})); svg.appendChild(el("text",{x:padL-7,y:yy+4,fill:"#64748b","font-size":10,"text-anchor":"end"},v.toFixed(2))); }
   svg.appendChild(el("text",{x:padL-7,y:top-30,fill:"#94a3b8","font-size":9,"text-anchor":"end"},PRICE_UNIT));
   for(let ms=t0; ms<t1; ms+=864e5){ const d=new Date(ms), dd=d.getUTCDate(), mm=d.getUTCMonth(); if(nDays<=150?d.getUTCDay()!==1:nDays<=430?dd!==1:nDays<=1300?!(dd===1&&mm%3===0):!(dd===1&&mm===0))continue; const xx=XD(ms);
     svg.appendChild(el("line",{x1:xx,y1:bot,x2:xx,y2:bot+4,stroke:"#475569","stroke-width":1})); svg.appendChild(el("text",{x:xx,y:bot+16,fill:"#94a3b8","font-size":9.5,"text-anchor":"middle"},nDays<=150?dd+"/"+(mm+1):nDays<=1300?(mm+1)+"/"+String(d.getUTCFullYear()).slice(2):d.getUTCFullYear())); }
-  svg.appendChild(el("text",{x:padL,y:bot+34,fill:"#64748b","font-size":9},(nDays<=150?"วันที่ (วัน/เดือน) ทุกวันจันทร์":nDays<=1300?"เดือน/ปี":"ปี")+" · ชี้เมาส์ดูทุกค่าของวันนั้น · เปิด/ปิดเส้นใช้ legend ของกราฟบน"));
+  svg.appendChild(el("text",{x:padL,y:bot+34,fill:"#64748b","font-size":9},"Hover for values · Use the legend above to toggle lines"));
   // เส้นวันนี้
-  if(today<t1)svg.appendChild(el("line",{x1:XD(today),y1:top,x2:XD(today),y2:bot,stroke:C_SPOT,"stroke-width":1,opacity:0.6}));
-  if(today<t1)svg.appendChild(el("text",{x:XD(today)+3,y:bot-4,fill:C_SPOT,"font-size":8.5,"font-weight":"bold"},"วันนี้ "+fd(rrISO(today))));
-  const rl=[];                                                    // ป้ายขวา
+  if(today>=t0&&today<t1)svg.appendChild(el("line",{x1:XD(today),y1:top,x2:XD(today),y2:bot,stroke:C_SPOT,"stroke-width":1,opacity:0.6}));
+  if(today>=t0&&today<t1)svg.appendChild(el("text",{x:XD(today)+3,y:bot-4,fill:C_SPOT,"font-size":8.5,"font-weight":"bold"},"Today "+fd(rrISO(today))));
+  const labels=[];
   // Radar เดือนนี้ = แถบช่วง H/L ตลอดเดือนปัจจุบัน + mean
   if(rN&&today<t1&&(ON("win")||ON("mean"))){ const a=X(Math.max(t0,nowA)), b=X(Math.min(t1,nowB)), g=el("g",{});
     g.appendChild(el("title",{},"Radar เดือนปัจจุบัน: H/L ของ spot ตอนนี้ + 6 สัญญาถัดไป · H "+fp(rN.hi)+" · L "+fp(rN.lo)+" · mean "+fp(rN.mean)));
-    if(ON("win")){ g.appendChild(el("rect",{x:a,y:Y(rN.hi),width:b-a,height:Y(rN.lo)-Y(rN.hi),fill:C_WIN,opacity:0.07})); [rN.hi,rN.lo].forEach(v=>g.appendChild(el("line",{x1:a,y1:Y(v),x2:b,y2:Y(v),stroke:C_WIN,"stroke-width":1.6}))); g.appendChild(el("text",{x:a+3,y:Y(rN.hi)-3,fill:C_WIN,"font-size":9},"Radar H "+rN.hi.toFixed(2))); g.appendChild(el("text",{x:a+3,y:Y(rN.lo)+11,fill:C_WIN,"font-size":9},"Radar L "+rN.lo.toFixed(2))); }
-    if(ON("mean"))g.appendChild(el("line",{x1:a,y1:Y(rN.mean),x2:b,y2:Y(rN.mean),stroke:C_MEAN,"stroke-width":1.4,"stroke-dasharray":"5 4"}));
+    if(ON("win")){ g.appendChild(el("rect",{x:a,y:Y(rN.hi),width:b-a,height:Y(rN.lo)-Y(rN.hi),fill:C_WIN,opacity:0.07})); [rN.hi,rN.lo].forEach(v=>g.appendChild(el("line",{x1:a,y1:Y(v),x2:b,y2:Y(v),stroke:C_WIN,"stroke-width":1.6}))); if(state.show1mValues)g.appendChild(el("text",{x:a+3,y:Y(rN.hi)-3,fill:C_WIN,"font-size":9},"Radar H "+rN.hi.toFixed(2))); if(state.show1mValues)g.appendChild(el("text",{x:a+3,y:Y(rN.lo)+11,fill:C_WIN,"font-size":9},"Radar L "+rN.lo.toFixed(2))); }
+    if(ON("mean")){
+      g.appendChild(el("line",{x1:a,y1:Y(rN.mean),x2:b,y2:Y(rN.mean),stroke:C_MEAN,"stroke-width":1.4,"stroke-dasharray":"5 4"}));
+      labels.push({x:b,y:Y(rN.mean),color:C_MEAN,name:"6M Mean",value:rN.mean});
+    }
     svg.appendChild(g); }
   // เส้นเหลือง (ระดับเดียวกับกราฟบน)
-  if(yel!=null){ svg.appendChild(el("line",{x1:padL,y1:Y(yel),x2:W-padR,y2:Y(yel),stroke:C_MEAN,"stroke-width":2,opacity:0.8})); rl.push({y:Y(yel),c:C_MEAN,t:"กึ่งกลาง H/L "+yel.toFixed(2)}); }
+  if(yel!=null){ svg.appendChild(el("line",{x1:padL,y1:Y(yel),x2:W-padR,y2:Y(yel),stroke:C_MEAN,"stroke-width":2,opacity:0.8})); labels.push({x:W-padR,y:Y(yel),color:C_MEAN,name:"Plan Mid",value:yel}); }
   // สัญญา future ในช่วง (กลางเดือนส่งมอบ) + Radar + H/L 1 เดือน + เส้นตรงต่อจาก spot
   if(ON("bbhl")&&bbD.length>1)drawHLBand({svg,x:i=>XD(bbD[i].ms),y:Y},bbD.map(o=>o.hi),bbD.map(o=>o.lo),{color:C_1M});
   winK.forEach(w=>{ const o=futK.find(o=>o.k===w.k); drawRangeMark({svg,y:Y},XD(o.ms),w.hi,w.lo,{width:Math.min(9,dayW*8),color:C_WIN,lw:1.5,vopacity:0.6}); });
   futK.forEach(o=>{ if(ON("hl1m")&&o.hi!=null&&o.lo!=null)drawRangeMark({svg,y:Y},XD(o.ms),o.hi,o.lo,{width:Math.min(7,dayW*6),color:C_1M,lw:1.4,vopacity:0.5,capHiLo:true}); });
-  if(ON("future")&&futK.length){ const st=sNow&&ON("spot")&&today<t1?[[XD(today),Y(sNow.v)]]:[]; svg.appendChild(el("polyline",{points:[...st,...futK.map(o=>[XD(o.ms),Y(o.v)])].map(q=>q[0].toFixed(1)+","+q[1].toFixed(1)).join(" "),fill:"none",stroke:C_PRICE,"stroke-width":2.2,"data-line":"futcurve"}));
-    futK.forEach((o,i)=>{ const g=el("g",{}); g.appendChild(el("title",{},o.sym+" (ราคา future เดือนส่งมอบ "+TH_MON[o.q.mon]+") "+fp(o.v)+(o.hi!=null?" · H/L 1 เดือน "+fp(o.hi)+" / "+fp(o.lo):""))); g.appendChild(el("circle",{cx:XD(o.ms),cy:Y(o.v),r:dense?2.5:4.5,fill:C_PRICE,stroke:"#0a0e1a","stroke-width":1})); if(!dense||i===0)g.appendChild(el("text",{x:XD(o.ms),y:Y(o.v)-9,fill:C_PRICE,"font-size":dense?8.5:10,"font-weight":"bold","text-anchor":"middle","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3},o.sym+" "+o.v.toFixed(2))); svg.appendChild(g); }); }
-  // Seasonal รายวัน (จากวันนี้)
-  if(seasP.length>1){ svg.appendChild(el("polyline",{points:seasP.map(p=>p.x.toFixed(1)+","+Y(p.v).toFixed(1)).join(" "),fill:"none",stroke:C_SEAS,"stroke-width":1.9,"stroke-dasharray":"6 3"})); const lp=seasP[seasP.length-1]; rl.push({y:Y(lp.v),c:C_SEAS,t:"Seasonal "+lp.v.toFixed(2)}); }
+  if(ON("future")&&futK.length){ const st=sNow&&ON("spot")&&today>=t0&&today<t1?[[XD(today),Y(sNow.v)]]:[]; svg.appendChild(el("polyline",{points:[...st,...futK.map(o=>[XD(o.ms),Y(o.v)])].map(q=>q[0].toFixed(1)+","+q[1].toFixed(1)).join(" "),fill:"none",stroke:C_PRICE,"stroke-width":2.2,"data-line":"futcurve"}));
+    futK.forEach((o,i)=>{ const g=el("g",{}); g.appendChild(el("title",{},o.sym+" (ราคา future เดือนส่งมอบ "+TH_MON[o.q.mon]+") "+fp(o.v)+(o.hi!=null?" · H/L 1 เดือน "+fp(o.hi)+" / "+fp(o.lo):""))); g.appendChild(el("circle",{cx:XD(o.ms),cy:Y(o.v),r:dense?2.5:4.5,fill:C_PRICE,stroke:"#0a0e1a","stroke-width":1})); if(i<futK.length-1&&(!dense||i===0))g.appendChild(el("text",{x:XD(o.ms),y:Y(o.v)-9,fill:C_PRICE,"font-size":dense?8.5:10,"font-weight":"bold","text-anchor":"middle","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3},o.sym+" "+o.v.toFixed(2))); svg.appendChild(g); });
+    const point=futK.at(-1);
+    labels.push({x:XD(point.ms),y:Y(point.v),color:C_PRICE,name:`Fut ${point.sym}`,value:point.v});
+  }
+  // Seasonal รายวันตลอดช่วงที่เลือก
+  if(seasP.length>1){ svg.appendChild(el("path",{d:seasAll.map((p,i)=>p?(seasAll[i-1]?"L":"M")+p.x.toFixed(1)+" "+Y(p.v).toFixed(1):"").join(" "),fill:"none",stroke:C_SEAS,"stroke-width":1.9,"stroke-dasharray":"6 3","data-line":"seasonal"})); const lp=seasP[seasP.length-1]; labels.push({x:lp.x,y:Y(lp.v),color:C_SEAS,name:rrSeasonLabel(),value:lp.v}); }
   // เฉลี่ยเคลื่อนที่ N วัน (รายวัน)
-  if(maPts.length>1){ svg.appendChild(el("polyline",{points:maPts.map(p=>XD(p.ms).toFixed(1)+","+Y(p.v).toFixed(1)).join(" "),fill:"none",stroke:C_SPOT,"stroke-width":1.8,"stroke-dasharray":"7 4"})); const lp=maPts[maPts.length-1]; rl.push({y:Y(lp.v),c:C_SPOT,t:"avg spot "+N+"ว "+lp.v.toFixed(3)}); }
+  if(maPts.length>1){ svg.appendChild(el("polyline",{points:maPts.map(p=>XD(p.ms).toFixed(1)+","+Y(p.v).toFixed(1)).join(" "),fill:"none",stroke:C_SPOT,"stroke-width":1.8,"stroke-dasharray":"7 4"})); const lp=maPts[maPts.length-1]; labels.push({x:XD(lp.ms),y:Y(lp.v),color:C_SPOT,name:rrSpotAvgLabel(N),value:lp.v}); }
   // spot: สูง-ต่ำ + ราคาปิด
   if(ON("spot")){ const bw=Math.max(2,Math.min(7,dayW*0.55));
     if(dense)svg.appendChild(el("path",{d:ser.filter(p=>p.hi!=null&&p.lo!=null).map(p=>"M"+XD(p.ms).toFixed(1)+" "+Y(+p.hi).toFixed(1)+"V"+Y(+p.lo).toFixed(1)).join(""),stroke:"#94a3b8","stroke-width":Math.max(0.5,Math.min(2,dayW)),opacity:0.4,fill:"none"}));
     else ser.forEach(p=>{ if(p.hi==null||p.lo==null)return; svg.appendChild(el("rect",{x:XD(p.ms)-bw/2,y:Y(+p.hi),width:bw,height:Math.max(1,Y(+p.lo)-Y(+p.hi)),rx:1,fill:"#94a3b8",opacity:0.35})); });
     svg.appendChild(el("polyline",{points:ser.map(p=>XD(p.ms).toFixed(1)+","+Y(p.v).toFixed(1)).join(" "),fill:"none",stroke:C_SPOTW,"stroke-width":dense?1.3:2,"stroke-linejoin":"round"}));
     ser.forEach(p=>{ if(!dense||p.live)svg.appendChild(el("circle",{cx:XD(p.ms),cy:Y(p.v),r:p.live?4.2:2.1,fill:C_SPOTW,stroke:p.live?"#0a0e1a":"none","stroke-width":1.2})); });
-    const mark=(p,v,txt,col,dy)=>{ const xx=XD(p.ms), yy=Y(v); svg.appendChild(el("circle",{cx:xx,cy:yy,r:4,fill:"none",stroke:col,"stroke-width":1.6})); svg.appendChild(el("text",{x:Math.min(W-padR-4,Math.max(padL+30,xx)),y:yy+dy,fill:col,"font-size":10,"font-weight":"bold","text-anchor":"middle","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3},txt)); };
-    mark(hiP,hiOf(hiP),"สูงสุด "+fp(hiOf(hiP))+" · "+fd(hiP.date),DN,-9); mark(loP,loOf(loP),"ต่ำสุด "+fp(loOf(loP))+" · "+fd(loP.date),UP,16);
-    rl.push({y:Y(last.v),c:C_SPOTW,t:(last.live?"spot ตอนนี้ ":"spot ล่าสุด ")+last.v.toFixed(3)}); }
+    const mark=(p,v,txt,col,dy)=>{
+      const xx=XD(p.ms), yy=Y(v), dot=el("circle",{cx:xx,cy:yy,r:4,fill:"none",stroke:col,"stroke-width":1.6});
+      dot.appendChild(el("title",{},txt));
+      svg.appendChild(dot);
+      if(state.show1mValues)svg.appendChild(el("text",{x:Math.min(W-padR-4,Math.max(padL+30,xx)),y:yy+dy,fill:col,"font-size":10,"font-weight":"bold","text-anchor":"middle","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3},txt));
+    };
+    mark(hiP,hiOf(hiP),"High "+fp(hiOf(hiP))+" · "+fd(hiP.date),DN,-9); mark(loP,loOf(loP),"Low "+fp(loOf(loP))+" · "+fd(loP.date),UP,16);
+    labels.push({x:XD(last.ms),y:Y(last.v),color:C_SPOTW,name:"Spot",value:last.v}); }
   // เหตุการณ์: ไอคอนเหนือกราฟตามวันที่
   { const lx=[-1e9,-1e9]; evs.forEach(ev=>{ const xx=XD(ev.ms); const lane=xx-lx[0]>15?0:xx-lx[1]>15?1:0; lx[lane]=xx; const yy=top-(lane?6:18), c=RR_LV[ev.level], g=el("g",{style:"cursor:help"});
     g.appendChild(el("title",{},ev.icon+" "+ev.title+" — "+thDate(rrISO(ev.ms))+" ("+rrLeft(ev.days)+")\n"+ev.detail));
@@ -540,20 +566,22 @@ function rrDetail(cols,host,pRoad){
   if(seasP.length)rrPctAxis(svg,seasAll,{xa:W-padR,RA,top,bot,dom,Y});
   // ชี้เมาส์ดูทุกค่าของวันนั้น (ช่วงยาว: รวมหลายวันต่อช่อง แสดงค่าของวันทำการล่าสุดในช่อง)
   const hs=Math.max(1,Math.ceil(nDays/420));
-  const WD=["อา.","จ.","อ.","พ.","พฤ.","ศ.","ส."], byDate={}; ser.forEach((p,i)=>{ byDate[p.date]={p,prev:ser[i-1]}; }); const sByD={}; seasP.forEach(p=>{ sByD[rrISO(p.ms)]=p; });
-  for(let m0=t0; m0<t1; m0+=hs*864e5){ let ms=m0; if(hs>1)for(let q=hs-1;q>=0;q--){ const z=m0+q*864e5; if(byDate[rrISO(z)]||z===m0){ ms=z; break; } } const iso=rrISO(ms), e=byDate[iso], sp=sByD[iso], m=ma[iso], evd=evs.filter(x=>rrISO(x.ms)===iso), lines=[WD[new Date(ms).getUTCDay()]+" "+thDate(iso)+(ms===today?" (วันนี้)":"")];
-    if(e){ const p=e.p, d=e.prev?p.v-e.prev.v:null; lines.push("spot "+(p.live?"ตอนนี้ ":"ปิด ")+fp(p.v)+(p.hi!=null&&p.lo!=null?" · สูง "+fp(p.hi)+" · ต่ำ "+fp(p.lo):"")+(d!=null?" · เทียบวันก่อน "+(d>=0?"+":"")+d.toFixed(3)+" ("+(d>=0?"+":"")+(d/e.prev.v*100).toFixed(2)+"%)":"")); }
-    if(m&&!(e&&e.p.live))lines.push("เฉลี่ย "+N+" วัน "+fp(m.v)+(m.full?"":" (ข้อมูลยังไม่ครบ "+N+" วัน)"));
-    if(e&&e.p.live&&sa)lines.push("เฉลี่ย "+N+" วัน (รวมราคาสดวันนี้) "+fp(sa.avg));
-    if(sp)lines.push("Seasonal "+fp(sp.v)+" ("+(sp.p>=0?"+":"")+(sp.p*100).toFixed(1)+"% จากต้นปี เฉลี่ย "+((state.spotSeas.daily&&state.spotSeas.daily.years)||[]).length+" ปี)");
-    if(rN&&new Date(ms).getUTCMonth()+1===cN.mon&&new Date(ms).getUTCFullYear()===cN.yr)lines.push("Radar เดือนนี้ H "+fp(rN.hi)+" · L "+fp(rN.lo)+" · mean "+fp(rN.mean));
-    { const dd=new Date(ms), o=futK.find(o=>o.q.mon===dd.getUTCMonth()+1&&o.q.yr===dd.getUTCFullYear()); if(o)lines.push(o.sym+" "+fp(o.v)+(o.hi!=null?" · H/L 1 เดือน "+fp(o.hi)+" / "+fp(o.lo):"")); }
-    if(yel!=null)lines.push("กึ่งกลาง H/L 7 สัญญา "+yel.toFixed(3));
+  const WD=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], byDate={}; ser.forEach((p,i)=>{ byDate[p.date]={p,prev:ser[i-1]}; }); const sByD={}; seasP.forEach(p=>{ sByD[rrISO(p.ms)]=p; });
+  for(let m0=t0; m0<t1; m0+=hs*864e5){ let ms=m0; if(hs>1)for(let q=hs-1;q>=0;q--){ const z=m0+q*864e5; if(byDate[rrISO(z)]||z===m0){ ms=z; break; } } const iso=rrISO(ms), e=byDate[iso], sp=sByD[iso], m=ma[iso], evd=evs.filter(x=>rrISO(x.ms)===iso), lines=[WD[new Date(ms).getUTCDay()]+" "+rrDateEN(iso,true)+(ms===today?" (Today)":"")];
+    if(e){ const p=e.p, d=e.prev?p.v-e.prev.v:null; lines.push("Spot "+(p.live?"live ":"close ")+fp(p.v)+(p.hi!=null&&p.lo!=null?" · H "+fp(p.hi)+" · L "+fp(p.lo):"")+(d!=null?" · Δ prev close "+(d>=0?"+":"")+d.toFixed(3)+" ("+(d>=0?"+":"")+(d/e.prev.v*100).toFixed(2)+"%)":"")); }
+    if(m&&!(e&&e.p.live))lines.push(rrSpotAvgLabel(N)+" "+fp(m.v)+(m.full?"":" (partial data)"));
+    if(e&&e.p.live&&sa)lines.push(rrSpotAvgLabel(N)+" incl. live spot "+fp(sa.avg));
+    if(sp)lines.push("Seasonal "+fp(sp.v)+" ("+(sp.p>=0?"+":"")+(sp.p*100).toFixed(1)+"% from year start, "+rrSeasonYearCount()+"Y avg)");
+    if(rN&&new Date(ms).getUTCMonth()+1===cN.mon&&new Date(ms).getUTCFullYear()===cN.yr)lines.push("Radar H "+fp(rN.hi)+" · L "+fp(rN.lo)+" · Mean "+fp(rN.mean));
+    { const dd=new Date(ms), o=futK.find(o=>o.q.mon===dd.getUTCMonth()+1&&o.q.yr===dd.getUTCFullYear()); if(o)lines.push(o.sym+" "+fp(o.v)+(o.hi!=null?" · 1M H/L "+fp(o.hi)+" / "+fp(o.lo):"")); }
+    if(yel!=null)lines.push("Plan Mid "+yel.toFixed(3));
     evd.forEach(x=>lines.push(x.icon+" "+x.title));
     if(lines.length<2)continue;
     const r=el("rect",{x:X(m0),y:top,width:dayW*hs,height:bot-top,fill:"#fff",opacity:0,style:"cursor:crosshair"}); r.appendChild(el("title",{},lines.join("\n"))); svg.appendChild(r); }
-  rrDetailLabels(svg,rl,W-padR,top,bot); rrOvDraw(svg,"d",ovD,p=>p.ms>=t0&&p.ms<t1?XD(p.ms):null,p=>Y(p.v),padL+6,top+6);
-  box.appendChild(svg); rrExpandBind(box);
+  rrOvDraw(svg,"d",ovD,p=>p.ms>=t0&&p.ms<t1?XD(p.ms):null,p=>Y(p.v),padL+6,top+6);
+  const plot=document.createElement("div"); plot.className="rr-plot"; plot.appendChild(svg); box.appendChild(plot);
+  rrLineLabels(svg,labels,padL,W-padR,top,bot);
+  rrExpandBind(box);
 }
 // ── มุมมองรายเดือนของกราฟขยาย: spot 6 เดือนย้อนหลัง → เดือนนี้ → future 12 สัญญา (1 ช่อง = 1 เดือน)
 function rrDetailMonthly(box,cols,pRoad){
@@ -562,7 +590,7 @@ function rrDetailMonthly(box,cols,pRoad){
   for(let b=RR_MONTH_BACK;b>=1;b--){ const d=new Date(Date.UTC(cN.yr,cN.mon-1-b,1)); M.push({yr:d.getUTCFullYear(),mon:d.getUTCMonth()+1,zone:"past"}); }
   cols.filter(c=>c.zone!=="past").forEach(c=>M.push(Object.assign({},c)));
   // spot รายเดือนจากแท่งรายวัน: สูง/ต่ำของเดือน · ปิด = ราคาปิดวันสุดท้าย (เดือนนี้ = ราคาสด) · เฉลี่ย = เฉลี่ยราคาปิดทั้งเดือน
-  const day=rrSpotSeries([M[0]]).filter(p=>p.v!=null), ma=rrMovAvg(state.spotHist&&state.spotHist.daily,N), seas=rrSeasonProj(cols,()=>0,sNow?sNow.v:null)||[], wins=computeRadar(state.cur);
+  const day=rrSpotSeries([M[0]]).filter(p=>p.v!=null), ma=rrMovAvg(state.spotHist&&state.spotHist.daily,N), seas=rrSeasonProj(M,()=>0,sNow?sNow.v:null)||[], wins=computeRadar(state.cur);
   M.forEach(m=>{ const pre=m.yr+"-"+String(m.mon).padStart(2,"0"), rs=day.filter(p=>p.date.startsWith(pre));
     if(rs.length){ m.hi=Math.max(...rs.map(p=>p.hi!=null?+p.hi:p.v)); m.lo=Math.min(...rs.map(p=>p.lo!=null?+p.lo:p.v)); m.c=rs[rs.length-1].v; m.avg=rs.reduce((a,p)=>a+p.v,0)/rs.length; m.n=rs.length; const lr=[...rs].reverse().find(p=>!p.live&&ma[p.date]); m.ma=m.zone==="now"?(sa?sa.avg:null):(lr?ma[lr.date].v:null); }
     const ss=seas.filter(p=>p&&p.c&&p.c.yr===m.yr&&p.c.mon===m.mon); if(ss.length){ m.seas=ss.reduce((a,p)=>a+p.v,0)/ss.length; m.seasN=ss.length; }
@@ -572,44 +600,74 @@ function rrDetailMonthly(box,cols,pRoad){
   const ovY=rrOv("m"), yel=planMatchesChart()&&ON("yellow")?planMid(state.plan):null, evs=ON("events")?rrEvents(cols):[];
   const pick=(k,key)=>key&&!ON(key)?[]:M.map(m=>m[k]==null?null:m[k]);
   const dom=yDomain([pick("hi","spot"),pick("lo","spot"),pick("ma","spotavg"),pick("seas","seasonal"),pick("f","future"),ON("hl1m")?M.map(m=>m.fh):[],ON("hl1m")?M.map(m=>m.fl):[],ON("bbhl")?bbHi:[],ON("bbhl")?bbLo:[],pick("pv","past"),ON("win")?M.map(m=>m.w?m.w.hi:null):[],ON("win")?M.map(m=>m.w?m.w.lo:null):[],ON("mean")?M.map(m=>m.w?m.w.mean:null):[],yel!=null?[yel]:[],rrOvVals(ovY)]);
-  const W=990,H=380,padL=58,padR=74,RA=30,top=46,bot=H-62, cw=(W-padL-padR)/M.length, X=i=>padL+cw*(i+0.5), Y=v=>top+(bot-top)*(1-(v-dom[0])/((dom[1]-dom[0])||1));
+  const W=990,H=380,padL=58,padR=64,RA=34,top=46,bot=H-62, cw=(W-padL-padR)/M.length, X=i=>padL+cw*(i+0.5), Y=v=>top+(bot-top)*(1-(v-dom[0])/((dom[1]-dom[0])||1));
   const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:"xMidYMid meet","data-mode":"m"}), tx=(x,y,t,a)=>svg.appendChild(el("text",Object.assign({x,y,"font-size":9,"text-anchor":"middle"},a),t));
   const XM=ms=>{ const d=new Date(ms), i=M.findIndex(m=>m.yr===d.getUTCFullYear()&&m.mon===d.getUTCMonth()+1); return i<0?null:X(i)+((d.getUTCDate()-0.5)/new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()-0.5)*cw; };
   M.forEach((m,i)=>{ const col=m.zone==="now"?C_SPOT:m.zone==="past"?"#94a3b8":m.gap?"#475569":ngSeason(m.mon).col; svg.appendChild(el("rect",{x:X(i)-cw/2,y:top,width:cw,height:bot-top,fill:col,opacity:m.zone==="now"?0.12:0.07}));
     tx(X(i),bot+15,MONTH_SHORT[m.mon]+" "+String(m.yr).slice(2),{fill:m.zone==="future"?"#cbd5e1":RR_Z[m.zone].col,"font-size":9.5,"font-weight":"bold"}); tx(X(i),bot+28,ngSeason(m.mon).emoji,{"font-size":10});
-    tx(X(i),bot+40,m.zone==="future"?(m.gap?"หมดอายุ":shortSym(state.syms[m.k])):"spot",{fill:m.zone==="future"?"#7c8aa0":C_SPOTW,"font-size":8}); });
+    tx(X(i),bot+40,m.zone==="future"?(m.gap?"Expired":shortSym(state.syms[m.k])):"Spot",{fill:m.zone==="future"?"#7c8aa0":C_SPOTW,"font-size":8}); });
   for(let t=0;t<=4;t++){ const v=dom[0]+(dom[1]-dom[0])*t/4; svg.appendChild(el("line",{x1:padL,y1:Y(v),x2:W-padR,y2:Y(v),stroke:"#1f2937","stroke-width":1})); tx(padL-7,Y(v)+4,v.toFixed(2),{fill:"#64748b","font-size":10,"text-anchor":"end"}); }
   tx(padL-7,top-12,PRICE_UNIT,{fill:"#94a3b8","text-anchor":"end"});
-  tx(padL,bot+56,"1 ช่อง = 1 เดือน · spot: แท่งเทา = สูง–ต่ำของเดือน, เส้นขาว = ราคาปิดสิ้นเดือน · Seasonal = เฉลี่ยทั้งเดือนของเส้นรายวัน · ชี้เมาส์ดูทุกค่า",{fill:"#64748b","text-anchor":"start"});
-  const rl=[], line=(key,k,o)=>{ if(!ON(key))return; let seg=[]; const fl=()=>{ if(seg.length>1)svg.appendChild(el("polyline",Object.assign({points:seg.join(" "),fill:"none"},o.a))); seg=[]; }; M.forEach((m,i)=>{ const v=o.get?o.get(m):m[k]; if(v==null)fl(); else seg.push(X(i).toFixed(1)+","+Y(v).toFixed(1)); }); fl(); if(o.lab){ const lm=[...M].reverse().find(m=>(o.get?o.get(m):m[k])!=null); if(lm){ const v=o.get?o.get(lm):lm[k]; rl.push({y:Y(v),c:o.a.stroke,t:o.lab+" "+v.toFixed(2)}); } } };
-  if(yel!=null){ svg.appendChild(el("line",{x1:padL,y1:Y(yel),x2:W-padR,y2:Y(yel),stroke:C_MEAN,"stroke-width":2,opacity:0.8})); rl.push({y:Y(yel),c:C_MEAN,t:"กึ่งกลาง H/L "+yel.toFixed(2)}); }
+  tx(padL,bot+56,"Monthly Spot H/L in gray · Spot line shows month-end close · Seasonal shows the monthly average",{fill:"#64748b","text-anchor":"start"});
+  const labels=[], line=(key,k,o)=>{ if(!ON(key))return; let seg=[]; const fl=()=>{ if(seg.length>1)svg.appendChild(el("polyline",Object.assign({points:seg.join(" "),fill:"none"},o.a))); seg=[]; }; M.forEach((m,i)=>{ const v=o.get?o.get(m):m[k]; if(v==null)fl(); else seg.push(X(i).toFixed(1)+","+Y(v).toFixed(1)); }); fl(); if(o.lab){ const i=M.findLastIndex(m=>(o.get?o.get(m):m[k])!=null); if(i>=0){ const v=o.get?o.get(M[i]):M[i][k]; labels.push({x:X(i),y:Y(v),color:o.a.stroke,name:o.lab,value:v}); } } };
+  if(yel!=null){ svg.appendChild(el("line",{x1:padL,y1:Y(yel),x2:W-padR,y2:Y(yel),stroke:C_MEAN,"stroke-width":2,opacity:0.8})); labels.push({x:W-padR,y:Y(yel),color:C_MEAN,name:"Plan Mid",value:yel}); }
   if(ON("bbhl"))drawHLBand({svg,x:X,y:Y},bbHi,bbLo,{color:C_1M});
   M.forEach((m,i)=>{ const x=X(i);
     if(m.w&&ON("win"))drawRangeMark({svg,y:Y},x,m.w.hi,m.w.lo,{width:cw*0.28,color:C_WIN,lw:1.8});
     if(m.fh!=null&&m.fl!=null&&ON("hl1m"))drawRangeMark({svg,y:Y},x,m.fh,m.fl,{width:cw*0.14,color:C_1M,lw:1.4,vopacity:0.4,capHiLo:true});
     if(m.hi!=null&&ON("spot"))svg.appendChild(el("rect",{x:x-cw*0.16,y:Y(m.hi),width:cw*0.32,height:Math.max(1,Y(m.lo)-Y(m.hi)),rx:2,fill:"#94a3b8",opacity:0.35})); });
-  line("mean",null,{get:m=>m.w?m.w.mean:null,a:{stroke:C_MEAN,"stroke-width":1.5,"stroke-dasharray":"5 4"}});
-  line("past","pv",{a:{stroke:C_PASTL,"stroke-width":2,"stroke-dasharray":"5 4"}});
-  line("seasonal","seas",{a:{stroke:C_SEAS,"stroke-width":1.9,"stroke-dasharray":"6 3"},lab:"Seasonal"});
-  line("spotavg","ma",{a:{stroke:C_SPOT,"stroke-width":1.8,"stroke-dasharray":"7 4"},lab:"avg spot "+N+"ว"});
+  line("mean",null,{lab:"6M Mean",get:m=>m.w?m.w.mean:null,a:{stroke:C_MEAN,"stroke-width":1.5,"stroke-dasharray":"5 4"}});
+  line("past","pv",{lab:"Prev Fut",a:{stroke:C_PASTL,"stroke-width":2,"stroke-dasharray":"5 4"}});
+  line("seasonal","seas",{a:{stroke:C_SEAS,"stroke-width":1.9,"stroke-dasharray":"6 3"},lab:rrSeasonLabel()});
+  line("spotavg","ma",{a:{stroke:C_SPOT,"stroke-width":1.8,"stroke-dasharray":"7 4"},lab:rrSpotAvgLabel(N)});
   const iN=M.findIndex(m=>m.zone==="now"), i0=M.findIndex(m=>m.k===0);
   if(ON("spot")&&ON("future")&&atFront&&M[iN].c!=null&&i0>0&&M[i0].f!=null)svg.appendChild(el("line",{x1:X(iN),y1:Y(M[iN].c),x2:X(i0),y2:Y(M[i0].f),stroke:C_PRICE,"stroke-width":2.4}));
-  line("future","f",{a:{stroke:C_PRICE,"stroke-width":2.4},lab:"future"}); line("spot","c",{a:{stroke:C_SPOTW,"stroke-width":2.2},lab:"spot"});
+  line("future","f",{a:{stroke:C_PRICE,"stroke-width":2.4},lab:"Futures"}); line("spot","c",{a:{stroke:C_SPOTW,"stroke-width":2.2},lab:"Spot"});
   M.forEach((m,i)=>{ const dot=(v,col)=>{ svg.appendChild(el("circle",{cx:X(i),cy:Y(v),r:3,fill:col})); tx(X(i),Y(v)-7,v.toFixed(2),{fill:col,"font-weight":"bold","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3}); }; if(m.c!=null&&ON("spot"))dot(m.c,C_SPOTW); if(m.f!=null&&ON("future"))dot(m.f,C_PRICE); });
   M.forEach((m,i)=>{ const es=evs.filter(e=>{ const d=new Date(e.ms); return d.getUTCFullYear()===m.yr&&d.getUTCMonth()+1===m.mon; }); if(es.length)tx(X(i),top-12,[...new Set(es.map(e=>e.icon))].join(""),{"font-size":9.5}); m.es=es; });
   rrPctAxis(svg,seas,{xa:W-padR,RA,top,bot,dom,Y});
-  M.forEach((m,i)=>{ const L=[TH_MON[m.mon]+" "+m.yr+(m.zone==="past"?" · อดีต":m.zone==="now"?" · เดือนนี้":" · อนาคต")];
-    if(m.c!=null)L.push("spot "+(m.zone==="now"?"ตอนนี้ ":"ปิดสิ้นเดือน ")+fp(m.c)+" · สูง "+fp(m.hi)+" · ต่ำ "+fp(m.lo)+" · เฉลี่ย "+fp(m.avg)+" ("+m.n+" วัน)");
-    if(m.ma!=null)L.push("เฉลี่ย "+N+" วัน ณ "+(m.zone==="now"?"วันนี้ ":"สิ้นเดือน ")+fp(m.ma)); if(m.seas!=null)L.push("Seasonal เฉลี่ยเดือน "+fp(m.seas)+(m.zone==="now"?" (เฉพาะวันนี้ถึงสิ้นเดือน)":""));
-    if(m.f!=null)L.push(shortSym(state.syms[m.k])+" "+fp(m.f)+(m.fh!=null?" · H/L 1 เดือน "+fp(m.fh)+" / "+fp(m.fl):"")+(m.pv!=null?" · อดีต "+fp(m.pv):"")); if(m.w)L.push("Radar H "+fp(m.w.hi)+" · L "+fp(m.w.lo)+" · mean "+fp(m.w.mean)); if(m.gap)L.push(m.sym+" หมดอายุแล้ว"); m.es.forEach(e=>L.push(e.icon+" "+thDate(rrISO(e.ms))+" "+e.title));
+  M.forEach((m,i)=>{ const L=[MONTH_SHORT[m.mon]+" "+m.yr+(m.zone==="past"?" · Past":m.zone==="now"?" · Now":" · Futures")];
+    if(m.c!=null)L.push("Spot "+(m.zone==="now"?"now ":"month-end ")+fp(m.c)+" · H "+fp(m.hi)+" · L "+fp(m.lo)+" · Avg "+fp(m.avg)+" ("+m.n+" days)");
+    if(m.ma!=null)L.push(rrSpotAvgLabel(N)+(m.zone==="now"?" today ":" month-end ")+fp(m.ma)); if(m.seas!=null)L.push("Seasonal Monthly Avg "+fp(m.seas));
+    if(m.f!=null)L.push(shortSym(state.syms[m.k])+" "+fp(m.f)+(m.fh!=null?" · 1M H/L "+fp(m.fh)+" / "+fp(m.fl):"")+(m.pv!=null?" · Prev "+fp(m.pv):"")); if(m.w)L.push("Radar H "+fp(m.w.hi)+" · L "+fp(m.w.lo)+" · Mean "+fp(m.w.mean)); if(m.gap)L.push(m.sym+" expired"); m.es.forEach(e=>L.push(e.icon+" "+rrDateEN(rrISO(e.ms))+" "+e.title));
     const r=el("rect",{x:X(i)-cw/2,y:top,width:cw,height:bot-top,fill:"#fff",opacity:0,style:"cursor:crosshair"}); r.appendChild(el("title",{},L.join("\n"))); svg.appendChild(r); });
-  rrDetailLabels(svg,rl,W-padR,top,bot); rrOvDraw(svg,"m",ovY,p=>XM(p.ms),p=>Y(p.v),padL+6,top+6);
-  box.appendChild(svg); rrExpandBind(box);
+  rrOvDraw(svg,"m",ovY,p=>XM(p.ms),p=>Y(p.v),padL+6,top+6);
+  const plot=document.createElement("div"); plot.className="rr-plot"; plot.appendChild(svg); box.appendChild(plot);
+  rrLineLabels(svg,labels,padL,W-padR,top,bot);
+  rrExpandBind(box);
 }
-// ป้ายขวาของกราฟขยาย (เรียงไม่ให้ทับกัน)
-function rrDetailLabels(svg,rl,xr,top,bot){
-  rl.sort((a,b)=>a.y-b.y); let cy=top; rl.forEach(r=>{ r.ty=Math.max(r.y+4,cy+10); cy=r.ty+4; }); let lim=bot+4; for(let i=rl.length-1;i>=0;i--){ if(rl[i].ty>lim)rl[i].ty=lim; lim=rl[i].ty-14; }
-  rl.forEach(r=>{ if(Math.abs(r.ty-4-r.y)>2)svg.appendChild(el("polyline",{points:`${xr},${r.y} ${xr+4},${r.y} ${xr+6},${r.ty-4}`,fill:"none",stroke:r.c,"stroke-width":1,opacity:0.6})); svg.appendChild(el("text",{x:xr+8,y:r.ty,fill:r.c,"font-size":10,"font-weight":"bold","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3},r.t)); });
+// Position labels beside their own data points, clearing existing text and other labels.
+function rrLineLabels(svg,labels,left,right,top,bottom){
+  const occupied=Array.from(svg.querySelectorAll("text"),node=>node.getBBox())
+    .filter(b=>b.width&&b.x<right&&b.x+b.width>left&&b.y<bottom&&b.y+b.height>top);
+  for(const item of labels){
+    const {x,y,color,name,value,title}=item;
+    if(!Number.isFinite(value)||!Number.isFinite(x)||!Number.isFinite(y)||y<top||y>bottom)continue;
+    const text=el("text",{class:"rr-line-label","data-series-label":name,style:`--line-color:${color}`},
+      `${name} ${value.toFixed(2)}`);
+    const group=el("g",{});
+    svg.appendChild(group);
+    group.appendChild(text);
+    const {width,height,y:textTop}=text.getBBox();
+    const candidates=[];
+    for(const dy of [-9,9,-22,22,-35,35,-48,48,-61,61]){
+      const ty=Math.max(top+height/2+3,Math.min(bottom-height/2-3,y+dy));
+      for(const tx of [x+8,x-width-8,x-width/2]){
+        const bx=Math.max(left+4,Math.min(right-width-4,tx));
+        const box={x:bx,y:ty-height/2,width,height};
+        const overlaps=occupied.filter(b=>box.x<b.x+b.width+5&&box.x+width+5>b.x&&
+          box.y<b.y+b.height+3&&box.y+height+3>b.y).length;
+        candidates.push({box,ty,score:overlaps*1000+Math.hypot(ty-y,Math.max(bx-x,x-bx-width,0))});
+      }
+    }
+    const {box,ty}=candidates.reduce((best,c)=>c.score<best.score?c:best);
+    occupied.push(box);
+    const lineX=Math.max(box.x,Math.min(box.x+width,x)), lineY=ty<y?box.y+height:box.y;
+    group.prepend(el("line",{x1:x,y1:y,x2:lineX,y2:lineY,stroke:color,class:"rr-line-leader"}));
+    text.setAttribute("x",box.x);
+    text.setAttribute("y",box.y-textTop);
+    group.appendChild(el("title",{},title||`${name} · ${value.toFixed(3)} ${PRICE_UNIT}`));
+  }
 }
 function rrPanel(evs,seas,cols){
   let box=getEl("rrEvents"); const ch=getEl("chartCurrent"); if(!ch)return;
@@ -636,7 +694,7 @@ function rrPanel(evs,seas,cols){
   box.innerHTML=`${alert}<div class="rr-card"><h4>🔔 เหตุการณ์ข้างหน้า <small>· ไอคอนบนกราฟ = วันที่เกิด · แดง ≤1 วัน · เหลืองใกล้แล้ว</small></h4>${rows?`<table>${rows}</table>`:"<small>ไม่มีเหตุการณ์ในช่วงกราฟ</small>"}</div>
   <div class="rr-card"><h4>📘 เส้นบนกราฟ (3 เส้นหลัก)</h4>
     <div class="ln"><i style="border-color:${C_SPOTW}"></i><div><b style="color:${C_SPOTW}">Spot Pepperstone</b> — ราคาปิดรายวัน NatGas (CFD) ของ Pepperstone ย้อนหลัง 2 เดือน ต่อด้วยราคาสดตอนนี้จาก MT5 · อยู่ในโซน<span style="color:${RR_Z.past.col}"> อดีต</span>→<span style="color:${C_SPOT}">ปัจจุบัน</span> แล้วเส้นประพาไปหาราคา future สัญญาแรก</div></div>
-    <div class="ln"><i style="border-color:${C_SEAS};border-top-style:dashed"></i><div><b style="color:${C_SEAS}">${rrSeasName()}${s&&s.daily&&s.daily.pct?" แบบ TradingView":""} (${yrs})</b> — ${s&&s.daily&&s.daily.pct?"วิธีเดียวกับ TradingView Seasonals: แต่ละปีคิด % เปลี่ยนจากราคาปิดวันแรกของปี แล้วเฉลี่ย % ของ 3 ปี · บนกราฟเริ่มที่ราคา spot ตอนนี้ (โซนปัจจุบัน) แล้วขยับตาม % เฉลี่ยนั้นไปข้างหน้า = ทิศทาง ปกติ ตามฤดูกาล":"ทุกเดือนบนแกน = ราคาปิดรายวันเฉลี่ยของ spot ในเดือนเดียวกันของ 3 ปีก่อน (แต่ละปีเฉลี่ยรายเดือนก่อน แล้วเฉลี่ย 3 ปี)"} · บอกว่า "ปกติ" ราคาเดือนนั้นอยู่ระดับไหนตามฤดูกาล — ราคา future สูงกว่าเส้น = ตลาดคาดแพงกว่าปกติ · ต่ำกว่า = ถูกกว่าปกติ · <i>ไม่ใช่การพยากรณ์</i></div></div>
+    <div class="ln"><i style="border-color:${C_SEAS};border-top-style:dashed"></i><div><b style="color:${C_SEAS}">${rrSeasName()}${s&&s.daily&&s.daily.pct?" แบบ TradingView":""} (${yrs})</b> — ${s&&s.daily&&s.daily.pct?"วิธีเดียวกับ TradingView Seasonals: แต่ละปีคิด % เปลี่ยนจากราคาปิดวันแรกของปี แล้วเฉลี่ย % ของปีที่เลือก · บนกราฟเริ่มที่ราคา spot ตอนนี้ (โซนปัจจุบัน) แล้วปรับตาม % เฉลี่ยทั้งย้อนหลังและล่วงหน้า = ทิศทาง ปกติ ตามฤดูกาล":"ทุกเดือนบนแกน = ราคาปิดรายวันเฉลี่ยของ spot ในเดือนเดียวกันของ 3 ปีก่อน (แต่ละปีเฉลี่ยรายเดือนก่อน แล้วเฉลี่ย 3 ปี)"} · บอกว่า "ปกติ" ราคาเดือนนั้นอยู่ระดับไหนตามฤดูกาล — ราคา future สูงกว่าเส้น = ตลาดคาดแพงกว่าปกติ · ต่ำกว่า = ถูกกว่าปกติ · <i>ไม่ใช่การพยากรณ์</i></div></div>
     <div class="ln"><i style="border-color:${C_SPOT};border-top-style:dashed"></i><div><b style="color:${C_SPOT}">เฉลี่ย spot ${sa?sa.days:spotAvgDays()} วัน</b> — เส้นแนวนอน = ค่าเฉลี่ยราคาปิดรายวันของ spot ย้อนหลัง · เลือก 7 / 14 / 30 วัน ที่ปุ่มมุมขวาบนของกราฟ${sa?` · ตอนนี้ ${sa.avg.toFixed(3)} จาก ${sa.n_days} วันทำการ`:""}</div></div>
     <div class="ln"><i style="border-color:${C_PRICE}"></i><div><b style="color:${C_PRICE}">ราคา future</b> (เดิม) — 12 สัญญาในโซน<span style="color:${C_PRICE}"> อนาคต</span> · พื้นหลัง: <span style="color:${RR_Z.past.col}">เทา = อดีต</span> · <span style="color:${C_SPOT}">ชมพู = ปัจจุบัน (${nowC?TH_MON[nowC.mon]:""})</span> · สีฤดู = อนาคต</div></div>
     ${warn?`<div class="warnbox">${warn}</div>`:""}</div>`;
@@ -656,24 +714,24 @@ function spotAvgCalc(daysOverride){
 
 // legend ของกราฟ RoadRadar: คลิกชื่อเส้นเพื่อเปิด/ปิด (จำในเบราว์เซอร์นี้) · เส้นที่ปิดอยู่แสดงจาง + ขีดฆ่า
 function drawLegendWrap(svg,items,x0,y0,xMax){ let x=x0,y=y0; const anyOff=items.some(it=>it.key&&planShow(it.key)!==PLAN_SHOW_DEF[it.key]);
-  const extra=[{hint:true,label:"👆 คลิกชื่อเส้นเพื่อเปิด/ปิด"},...(anyOff?[{hint:true,reset:true,label:"↺ ค่าเริ่มต้น"}]:[])];
+  const extra=[{hint:true,label:"Click legend to toggle"},...(anyOff?[{hint:true,reset:true,label:"↺ Reset"}]:[])];
   [...items,...extra].forEach(it=>{ const w=26+it.label.length*6.0; if(x+w>xMax&&x>x0){ x=x0; y+=15; }
-    const off=!!it.key&&!planShow(it.key), g=el("g",it.key?{style:"cursor:pointer"}:{});
+    const off=!!it.key&&!planShow(it.key), g=el("g",it.key?{style:"cursor:pointer","data-legend":it.key}:{});
     if(it.hint){ g.appendChild(el("text",{x:x,y:y+3.5,fill:it.reset?"#22d3ee":"#64748b","font-size":9,"font-weight":it.reset?"bold":"normal"},it.label));
-      if(it.reset){ g.setAttribute("style","cursor:pointer"); g.appendChild(el("title",{},"คืนการเปิด/ปิดเส้นเป็นค่าเริ่มต้น")); g.addEventListener("click",()=>{ items.forEach(i=>{ if(i.key)planShowSet(i.key,PLAN_SHOW_DEF[i.key]); }); renderAll(); }); } }
+      if(it.reset){ g.setAttribute("style","cursor:pointer"); g.appendChild(el("title",{},"Reset line visibility")); g.addEventListener("click",()=>{ items.forEach(i=>{ if(i.key)planShowSet(i.key,PLAN_SHOW_DEF[i.key]); }); renderAll(); }); } }
     else{ g.appendChild(el("rect",{x:x-3,y:y-7,width:w-4,height:14,rx:4,fill:"#000",opacity:0}));
       g.appendChild(el("line",{x1:x,y1:y,x2:x+16,y2:y,stroke:it.color,"stroke-width":it.w||3,opacity:off?0.3:1,...(it.dash?{"stroke-dasharray":it.dash}:{})}));
       g.appendChild(el("text",{x:x+20,y:y+3.5,fill:off?"#64748b":"#cbd5e1","font-size":9.5,"text-decoration":off?"line-through":"none"},it.label));
-      if(it.key){ g.appendChild(el("title",{},(off?"เปิด":"ปิด")+"เส้น "+it.label+" (คลิก)")); g.addEventListener("click",()=>{ planShowSet(it.key,off); renderAll(); }); } }
+      if(it.key){ g.appendChild(el("title",{},(off?"Show ":"Hide ")+(it.title||it.label))); g.addEventListener("click",()=>{ planShowSet(it.key,off); renderAll(); }); } }
     svg.appendChild(g); x+=w; }); return y; }
 
 function renderCombo(cur,past){
   const target=getEl("chartCurrent"); target.innerHTML="";
   const cols=rrCols(), PC=cols.filter(c=>c.zone!=="future").length, iNow=cols.findIndex(c=>c.zone==="now");
-  const W=990,padL=58,padR=74,RA=30;                // ขอบขวาเหลือเฉพาะแกน % ของ Seasonal
+  const W=990,padL=58,padR=134,RA=34;
   let svg=el("svg",{preserveAspectRatio:"xMidYMid meet"});
   const S=cols.length, off=cols.findIndex(c=>c.k===0), hasSpot=true;
-  const INSET=26; const colX=i=>padL+INSET+(W-padL-INSET*2-padR)*(i/(S-1)); const x=k=>colX(k+off); const colW=(W-padL-INSET*2-padR)/(S-1);
+  const colW=(W-padL-padR)/S, colX=i=>padL+colW*(i+0.5), x=k=>colX(k+off);
   const xSpot=colX(iNow), xDate=ms=>rrXDate(cols,colX,colW,ms);
   const road=computeRoad(cur),win=computeRadar(cur),pRoad=past?computeRoad(past.cur):null;
   const ON=planShow, hl=state.showSeriesHL&&ON("hl1m"),bb=ON("bbhl"),cHi=state.hi,cLo=state.lo;
@@ -686,15 +744,27 @@ function renderCombo(cur,past){
   const atFront=state.syms[0]===state.fullList[firstActiveIdx(state.fullList)];
   const rNow=(()=>{ if(!sNow||!atFront)return null; const vs=[sNow.v,...cur.slice(0,6)]; if(vs.some(v=>v==null||isNaN(v)))return null; return {hi:Math.max(...vs),lo:Math.min(...vs),mean:vs.reduce((a,b)=>a+b,0)/vs.length,vs}; })();
   const sa=spotAvgOn()?state.spotAvg:null;
-  const sy=state.spotSeas&&state.spotSeas.years;
-  const ly=drawLegendWrap(svg,[{key:"spot",color:C_SPOTW,label:"spot Pepperstone"},...(state.spotSeas?[{key:"seasonal",color:C_SEAS,label:rrSeasName()+(state.spotSeas.daily&&state.spotSeas.daily.pct?" แบบ TradingView":"")+(sy?" ("+sy[0]+"–"+sy[sy.length-1]+")":""),dash:"6 3"}]:[]),...(state.spotHist?[{key:"spotavg",color:C_SPOT,label:"เฉลี่ย spot "+spotAvgDays()+" วัน",dash:"7 4"}]:[]),{key:"future",color:C_PRICE,label:"ราคา future"},{key:"bbhl",color:C_1M,label:"BB H/L ทุกช่วง",w:6},{key:"hl1m",color:C_1M,label:"H/L 1 เดือน"},{key:"win",color:C_WIN,label:"H/L 6 เดือนหน้า"},{key:"mean",color:C_MEAN,label:"mean",dash:"5 3"},{key:"past",color:C_PASTL,label:past?"อดีต "+thDate(past.date):"อดีต",dash:"5 4"},...planLegend(),{key:"events",color:"#fbbf24",label:"เหตุการณ์ 🔔"}],padL,14,W-padR);
-  const zoneY=ly+10, evRow1=zoneY+31, evRow0=zoneY+44, mainTop=zoneY+56, mainBot=mainTop+316, monY=mainBot+32, dividerY=monY+48, diffTop=dividerY+50, diffBot=diffTop+112, H=diffBot+86;
+  const sy=state.spotSeas?.daily?.years||state.spotSeas?.years;
+  const ly=drawLegendWrap(svg,[
+    {key:"spot",color:C_SPOTW,label:"Spot (Pepperstone)"},
+    ...(state.spotSeas?[{key:"seasonal",color:C_SEAS,label:rrSeasonLabel()+(sy?.length?` (${sy[0]}–${sy.at(-1)})`:""),dash:"6 3"}]:[]),
+    ...(state.spotHist?[{key:"spotavg",color:C_SPOT,label:rrSpotAvgLabel(spotAvgDays()),dash:"7 4"}]:[]),
+    {key:"future",color:C_PRICE,label:"Futures"},
+    {key:"bbhl",color:C_1M,label:"BB H/L",title:"High/Low band",w:6},
+    {key:"hl1m",color:C_1M,label:"1M H/L",title:"1-month High/Low"},
+    {key:"win",color:C_WIN,label:"6M H/L",title:"6-month forward High/Low"},
+    {key:"mean",color:C_MEAN,label:"6M Mean",dash:"5 3"},
+    {key:"past",color:C_PASTL,label:past?"Prev Fut · "+rrDateEN(past.date):"Prev Fut",title:"Previous futures snapshot",dash:"5 4"},
+    ...planLegend(),
+    {key:"events",color:"#fbbf24",label:"Events"}
+  ],padL,14,W-padR);
+  const zoneY=ly+12, evRow1=zoneY+31, evRow0=zoneY+47, mainTop=zoneY+60, mainBot=mainTop+316, monY=mainBot+32, dividerY=monY+48, diffTop=dividerY+50, diffBot=diffTop+112, H=diffBot+86;
   svg.setAttribute("viewBox",`0 0 ${W} ${dividerY}`);
   svg.appendChild(el("text",{x:padL-7,y:14,fill:"#94a3b8","font-size":9,"text-anchor":"end"},PRICE_UNIT));
   const mainDom=yDomain([ON("future")?road.map(o=>o.v):[],ON("win")?spanHL(win):[],ON("win")&&rNow?[rNow.hi,rNow.lo]:[],ON("mean")?win.map(w=>w.ok?w.mean:null):[],hl?cHi:[],hl?cLo:[],bb?bbHi:[],bb?bbLo:[],pRoad&&ON("past")?pRoad.map(o=>o.v):[],ON("spot")?sHist.map(p=>p.v):[],sNow&&ON("spot")?[sNow.v]:[],(seasD=rrSeasonProj(cols,xDate,sNow?sNow.v:(sHist.length?sHist[sHist.length-1].v:null)))?seasD.filter(Boolean).map(p=>p.v):(seas||[]),spotAvgArr(),ovM?ovM.pts.filter(p=>xDate(p.ms)!=null).map(p=>p.v):[],...(planMatchesChart()&&ON("yellow")?[[planMid(state.plan)]]:[])]);
   const yMain=v=>mainTop+(mainBot-mainTop)*(1-(v-mainDom[0])/((mainDom[1]-mainDom[0])||1));
   if(seasD)seasD.forEach(p=>{ if(p)p.y=yMain(p.v); });
-  const scMain={svg,x,y:yMain,colW};
+  const scMain={svg,x,y:yMain,colW}, labels=[];
   for(let t=0;t<=4;t++){ const val=mainDom[0]+(mainDom[1]-mainDom[0])*(t/4),yy=yMain(val); svg.appendChild(el("line",{x1:padL,y1:yy,x2:W-padR,y2:yy,stroke:"#1f2937","stroke-width":1})); svg.appendChild(el("text",{x:padL-7,y:yy+4,fill:"#64748b","font-size":10,"text-anchor":"end"},val.toFixed(2))); }
   // ── พื้นหลังแยกโซน: อดีต (เทา) · ปัจจุบัน (ชมพู) · อนาคต (สีฤดู — 7 สัญญาในกรอบแผนเข้มกว่า)
   cols.forEach((c,i)=>{ const xl=colX(i)-colW/2;
@@ -705,16 +775,16 @@ function renderCombo(cur,past){
     
     [[xa,xb,RR_Z.past],[xb,xc,RR_Z.now],[xc,xd,RR_Z.future]].forEach(([a,b,z])=>{ svg.appendChild(el("rect",{x:a+1.5,y:zoneY,width:Math.max(0,b-a-3),height:15,rx:4,fill:z.col,"fill-opacity":0.16,stroke:z.col,"stroke-opacity":0.55,"stroke-width":1})); svg.appendChild(el("text",{x:(a+b)/2,y:zoneY+11,fill:z.col,"font-size":9.5,"font-weight":"bold","text-anchor":"middle"},z.label)); }); }
   // ── ปุ่มเทียบกับอดีต (ใต้ปุ่มเฉลี่ย spot)
-  { const bw=44,bh=15,gp=4,py=zoneY+32; let bx=W-6-(bw*3+gp*2); svg.appendChild(el("text",{x:W-6,y:py-4,fill:"#94a3b8","font-size":9,"text-anchor":"end"},"เทียบกับอดีต"));
-    DP_OPTS.forEach(o=>{ const on=!state.pastPick&&state.cmpWeeks===o[0], g=el("g",{style:"cursor:pointer","data-dpick":o[0]}); g.appendChild(el("title",{},"เส้นอดีต + Diff เทียบกับ "+o[1]+"ก่อน"));
+  { const bw=44,bh=15,gp=4,py=zoneY+32; let bx=W-6-(bw*3+gp*2); svg.appendChild(el("text",{x:W-6,y:py-4,fill:"#94a3b8","font-size":9,"text-anchor":"end"},"Compare to"));
+    DP_OPTS.forEach(o=>{ const on=!state.pastPick&&state.cmpWeeks===o[0], g=el("g",{style:"cursor:pointer","data-dpick":o[0]}); g.appendChild(el("title",{},"Compare with the snapshot from "+({"1":"1 week","2":"2 weeks",month:"1 month"})[o[0]]+" ago"));
       g.appendChild(el("rect",{x:bx,y:py,width:bw,height:bh,rx:7,fill:on?C_PASTL:"#111827",stroke:on?C_PASTL:"#334155","stroke-width":1}));
-      g.appendChild(el("text",{x:bx+bw/2,y:py+11,fill:on?"#0b1f3a":"#cbd5e1","font-size":9,"font-weight":"bold","text-anchor":"middle"},o[1]));
+      g.appendChild(el("text",{x:bx+bw/2,y:py+11,fill:on?"#0b1f3a":"#cbd5e1","font-size":9,"font-weight":"bold","text-anchor":"middle"},({"1":"1W","2":"2W",month:"1M"})[o[0]]));
       g.addEventListener("click",()=>diffPickSet(o[0])); svg.appendChild(g); bx+=bw+gp; }); }
   // ── ปุ่มเลือกค่าเฉลี่ย spot 7/14/30 วัน (มุมขวาบน)
-  if(state.spotHist){ const bw=26,bh=15,gp=4; let bx=W-6-(bw*3+gp*2); svg.appendChild(el("text",{x:bx-5,y:zoneY+11,fill:"#94a3b8","font-size":9,"text-anchor":"end"},"เฉลี่ย spot"));
-    SA_OPTS.forEach(n=>{ const on=!!sa&&sa.days===n, g=el("g",{style:"cursor:pointer"}); g.appendChild(el("title",{},"เส้นเฉลี่ยราคาปิด spot "+n+" วันย้อนหลัง"));
+  if(state.spotHist){ const bw=26,bh=15,gp=4; let bx=W-6-(bw*3+gp*2); svg.appendChild(el("text",{x:bx-5,y:zoneY+11,fill:"#94a3b8","font-size":9,"text-anchor":"end"},"Spot avg"));
+    SA_OPTS.forEach(n=>{ const on=!!sa&&sa.days===n, g=el("g",{style:"cursor:pointer"}); g.appendChild(el("title",{},"Spot average over "+n+" days"));
       g.appendChild(el("rect",{x:bx,y:zoneY,width:bw,height:bh,rx:7,fill:on?C_SPOT:"#111827",stroke:on?C_SPOT:"#334155","stroke-width":1}));
-      g.appendChild(el("text",{x:bx+bw/2,y:zoneY+11,fill:on?"#3b0a24":"#cbd5e1","font-size":9.5,"font-weight":"bold","text-anchor":"middle"},n+"ว"));
+      g.appendChild(el("text",{x:bx+bw/2,y:zoneY+11,fill:on?"#3b0a24":"#cbd5e1","font-size":9.5,"font-weight":"bold","text-anchor":"middle"},n+"D"));
       g.addEventListener("click",()=>spotAvgSetDays(n)); svg.appendChild(g); bx+=bw+gp; }); }
   if(bb)drawHLBand({svg,x:colX,y:yMain},bbHi,bbLo,{color:C_1M});
   if(hl)drawSeriesHL(scMain,cur,cHi,cLo,{values:state.show1mValues});
@@ -724,36 +794,42 @@ function renderCombo(cur,past){
     if(ON("win"))drawRangeMark({svg:g,y:yMain},xSpot,rNow.hi,rNow.lo,{width:colW*(state.hlStyle==="box"?0.22:0.2),color:C_WIN,lw:2});
     svg.appendChild(g);
     if(ON("mean")){ const m0=win.find(w=>w.ok); if(m0)svg.appendChild(el("line",{x1:xSpot,y1:yMain(rNow.mean),x2:x(m0.k),y2:yMain(m0.mean),stroke:C_MEAN,"stroke-width":1.6,"stroke-dasharray":"5 4"})); } }
-  const rLabels=[];
-  drawPlanLines(svg,x,yMain,colW,W-padR,rLabels);
-  if(sa){                                                         // เส้นเฉลี่ยราคาปิดรายวันของ spot 7/14/30 วัน
-    const ya=yMain(sa.avg), dnow=sNow?sNow.v-sa.avg:null;
-    svg.appendChild(el("line",{x1:padL+2,y1:ya,x2:W-padR,y2:ya,stroke:C_SPOT,"stroke-width":1.9,"stroke-dasharray":"7 4",opacity:0.92}));
-    svg.appendChild(el("text",{x:W-padR-5,y:ya-7,fill:C_SPOT,"font-size":10,"font-weight":"bold","text-anchor":"end","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3},"avg spot "+sa.avg.toFixed(2)));
-    const rows=[["เฉลี่ยปิด spot "+sa.days+" วัน",9.5,"bold"],[sa.avg.toFixed(2),15,"bold"],[sa.full?"จากราคาปิด "+sa.n_days+" วันทำการ":"มี "+sa.n_days+" วัน · ยังไม่ครบ "+sa.days,8.5,"normal",sa.full?"#e5e7eb":"#fbbf24"]];
-    if(dnow!=null)rows.push(["ตอนนี้ "+sNow.v.toFixed(2)+" ("+(dnow>=0?"+":"")+dnow.toFixed(2)+")",8.5,"normal"]);
-    rows.push(["ปิดต่ำสุด "+sa.min.toFixed(2)+" · สูงสุด "+sa.max.toFixed(2),8,"normal"]);
-    rLabels.push({y:ya,color:C_SPOT,rows,title:"เฉลี่ยราคาปิดรายวันของ spot (Pepperstone NatGas) ย้อนหลัง "+sa.days+" วัน = "+sa.avg.toFixed(3)+" จากราคาปิด "+sa.n_days+" วันทำการ ("+sa.first+" → "+sa.last+")"+(sa.source?" ["+sa.source+"]":"")+" · วันนี้ใช้ราคาล่าสุด · ไม่มีเสาร์-อาทิตย์/วันหยุด · เปลี่ยนช่วงได้ที่ปุ่ม 7ว/14ว/30ว มุมขวาบน"});
+  drawPlanLines(svg,x,yMain,colW,labels);
+  if(sa){
+    const ya=yMain(sa.avg), end=W-padR;
+    svg.appendChild(el("line",{x1:padL+2,y1:ya,x2:end,y2:ya,stroke:C_SPOT,"stroke-width":1.9,"stroke-dasharray":"7 4",opacity:0.92}));
+    labels.push({x:colX(Math.min(iNow+3,S-1)),y:ya,color:C_SPOT,name:rrSpotAvgLabel(sa.days),value:sa.avg,
+      title:`Spot close average: ${sa.avg.toFixed(3)} ${PRICE_UNIT} from ${sa.n_days} trading days (${rrDateEN(sa.first)}–${rrDateEN(sa.last,true)})`});
   }
-  if(seasD||(seas&&!(state.spotSeas.daily&&state.spotSeas.daily.pct))){                                                // เส้น Seasonal 3 ปี: เริ่มที่ spot ตอนนี้ เดินตาม % เฉลี่ยตามฤดูกาล (แบบ TradingView) · backend เก่า → รายเดือน
+  if(seasD||(seas&&!(state.spotSeas.daily&&state.spotSeas.daily.pct))){                                                // เส้น Seasonal เทียบกับ spot ตอนนี้ตลอดช่วงกราฟ · backend เก่า → รายเดือน
     const pts=seasD||cols.map((c,i)=>seas[i]==null?null:{x:colX(i),y:yMain(seas[i]),v:seas[i],c,i});
-    let seg=[]; const flush=()=>{ if(seg.length>1){ svg.appendChild(el("polyline",{points:seg.map(p=>p.x.toFixed(1)+","+p.y.toFixed(1)).join(" "),fill:"none",stroke:C_SEAS,"stroke-width":seasD?1.9:2.3,"stroke-dasharray":"6 3","stroke-linejoin":"round",opacity:0.95})); } seg=[]; };
+    let seg=[]; const flush=()=>{ if(seg.length>1){ svg.appendChild(el("polyline",{points:seg.map(p=>p.x.toFixed(1)+","+p.y.toFixed(1)).join(" "),fill:"none",stroke:C_SEAS,"stroke-width":seasD?1.9:2.3,"stroke-dasharray":"6 3","stroke-linejoin":"round",opacity:0.95,"data-line":"seasonal"})); } seg=[]; };
     pts.forEach(p=>{ if(p)seg.push(p); else flush(); }); flush();
     cols.forEach((c,i)=>{ const cp=pts.filter(p=>p&&p.i===i); if(!cp.length)return; const h=el("polyline",{points:cp.map(p=>p.x.toFixed(1)+","+p.y.toFixed(1)).join(" "),fill:"none",stroke:"#000","stroke-width":10,opacity:0,style:"cursor:help"}); h.appendChild(el("title",{},seasD?rrSeasonPctTip(c.mon):rrSeasonTip(c.mon))); svg.appendChild(h); });
     if(!seasD)pts.forEach(p=>{ if(!p)return; svg.appendChild(el("circle",{cx:p.x,cy:p.y,r:2.8,fill:"#0a0e1a",stroke:C_SEAS,"stroke-width":1.6})); });
-    const lastP=[...pts].reverse().find(Boolean), ys=(seasD?state.spotSeas.daily.years:state.spotSeas.years)||[];
-    if(lastP){ const lp=lastP, fp=v=>(v>=0?"+":"")+(v*100).toFixed(1)+"%";
-      
-      let rows;
-      if(seasD){ const p0=seasD.find(Boolean), lowP=seasD.filter(Boolean).reduce((a,b)=>b.v<a.v?b:a), dm=ms=>{ const t=new Date(ms); return t.getUTCDate()+" "+TH_MON[t.getUTCMonth()+1]+" "+String(t.getUTCFullYear()).slice(2); };
-        rows=[[rrSeasName()+" (แบบ TV)",9.5,"bold"],[dm(lp.ms)+" "+lp.v.toFixed(2),14,"bold"],["เริ่มที่ spot วันนี้ "+p0.v.toFixed(2),8.5,"normal"],["เดินตาม % เฉลี่ย "+(ys.length?ys[0]+"–"+ys[ys.length-1]:""),8.5,"normal"],
-              ["วันนี้ "+fp(p0.p)+" จากต้นปี",8.5,"normal"],["ต่ำสุด "+dm(lowP.ms)+" "+lowP.v.toFixed(2),8.5,"normal"],["แกน % ขวา · ไม่ใช่พยากรณ์",8,"normal","#94a3b8"]]; }
-      else rows=[["Seasonal 3 ปี",9.5,"bold"],[TH_MON[lp.c.mon]+" "+lp.v.toFixed(2),14,"bold"],["เฉลี่ยรายเดือน spot ปี "+(ys.length?ys[0]+"–"+ys[ys.length-1]:""),8.5,"normal"],["ไม่ใช่การพยากรณ์",8,"normal","#94a3b8"]];
-      rLabels.push({y:lp.y,color:C_SEAS,rows,title:seasD?"Seasonal แบบ TradingView: แต่ละปี "+ys.join(", ")+" คิด % เปลี่ยนจากราคาปิดวันทำการแรกของปี แล้วเฉลี่ย % ข้ามปี → เส้นบนกราฟเริ่มที่ราคา spot ตอนนี้ แล้วขยับตาม % เฉลี่ยนั้นไปข้างหน้า (ข้ามปีต่อจากระดับ 31 ธ.ค.) — บอกทิศทางตามฤดูกาล ไม่ใช่การพยากรณ์":"Seasonal รายเดือน (backend รุ่นเก่า)"}); }
+    const point=pts.findLast(Boolean);
+    if(point){
+      const date=point.ms!=null?rrDateEN(rrISO(point.ms),true):MONTH_SHORT[point.c.mon];
+      labels.push({x:point.x,y:point.y,color:C_SEAS,name:rrSeasonLabel(),value:point.v,
+        title:`${rrSeasonLabel()} · ${date} · ${point.v.toFixed(3)} ${PRICE_UNIT}`});
+    }
   }
   rrPctAxis(svg,seasD,{xa:W-padR,RA,top:mainTop,bot:mainBot,dom:mainDom,Y:yMain});
-  if(pRoad&&ON("past"))drawLine(scMain,pRoad,{color:C_PASTL,dash:"5 4"});
-  if(ON("future"))drawLine(scMain,road,{color:C_PRICE,dots:true,values:true});
+  if(pRoad&&ON("past")){
+    drawLine(scMain,pRoad,{color:C_PASTL,dash:"5 4"});
+    const point=pRoad.findLast(p=>p.v!=null);
+    if(point)labels.push({x:x(point.k),y:yMain(point.v),color:C_PASTL,name:"Prev Fut",value:point.v,
+      title:`Futures snapshot on ${rrDateEN(past.date,true)} · ${shortSym(state.syms[point.k])} · ${point.v.toFixed(3)} ${PRICE_UNIT}`});
+  }
+  if(ON("future")){
+    const point=road.findLast(p=>p.v!=null);
+    drawLine(scMain,road,{color:C_PRICE,dots:true,values:true,skipValueAt:point?.k});
+    if(point)labels.push({x:x(point.k),y:yMain(point.v),color:C_PRICE,name:`Fut ${shortSym(state.syms[point.k])}`,value:point.v});
+  }
+  if(ON("mean")){
+    const point=win.findLast(w=>w.ok);
+    if(point)labels.push({x:x(point.k),y:yMain(point.mean),color:C_MEAN,name:"6M Mean",value:point.mean});
+  }
   // ── เส้น spot: ราคาปิดรายวันย้อนหลัง 2 เดือน → ราคาตอนนี้ (Pepperstone)
   if(ON("spot")){ const sp=sHist.map(p=>({x:xDate(p.ms),y:yMain(p.v),p})).filter(o=>o.x!=null);
     if(sp.length>1)svg.appendChild(el("polyline",{points:sp.map(o=>o.x.toFixed(1)+","+o.y.toFixed(1)).join(" "),fill:"none",stroke:C_SPOTW,"stroke-width":2.2,"stroke-linejoin":"round"}));
@@ -761,12 +837,13 @@ function renderCombo(cur,past){
   }
   for(let i=0;i<PC;i++){ const c=cols[i], pre=`${c.yr}-${String(c.mon).padStart(2,"0")}`, cl=sHist.filter(p=>p.date.startsWith(pre)).map(p=>p.v); c.avg=cl.length?cl.reduce((a,b)=>a+b,0)/cl.length:null; c.n=cl.length; }
   const tMs=todayUTC().getTime(), xT=xDate(tMs);
-  if(xT!=null){ svg.appendChild(el("line",{x1:xT,y1:mainTop,x2:xT,y2:mainBot,stroke:C_SPOT,"stroke-width":1,opacity:0.6})); svg.appendChild(el("text",{x:xT+3,y:mainBot-4,fill:C_SPOT,"font-size":8.5,"font-weight":"bold"},"วันนี้ "+thDate(todayISO()).replace(/ \d{4}$/,""))); }
+  if(xT!=null){ svg.appendChild(el("line",{x1:xT,y1:mainTop,x2:xT,y2:mainBot,stroke:C_SPOT,"stroke-width":1,opacity:0.6})); svg.appendChild(el("text",{x:xT+3,y:mainBot-4,fill:C_SPOT,"font-size":8.5,"font-weight":"bold"},"Today "+rrDateEN(todayISO()))); }
   if(sNow&&ON("spot")){ const xs=xT!=null?xT:xSpot, ys=yMain(sNow.v), f=road.map(o=>o.v).find(v=>v!=null);
     if(f!=null&&ON("future")&&atFront)svg.appendChild(el("line",{x1:xs,y1:ys,x2:x(0),y2:yMain(f),stroke:C_PRICE,"stroke-width":2.4}));
     const g=el("g",{}); const si=state.spotInfo; g.appendChild(el("title",{},"spot ตอนนี้ "+sNow.v.toFixed(3)+" · "+sNow.src+(si&&si.bid!=null&&si.ask!=null?" · bid "+si.bid.toFixed(3)+" / ask "+si.ask.toFixed(3):"")));
     g.appendChild(el("circle",{cx:xs,cy:ys,r:4.2,fill:C_SPOTW,stroke:"#0a0e1a","stroke-width":1.2}));
-    g.appendChild(el("text",{x:xs,y:ys-9,fill:C_SPOTW,"font-size":10,"font-weight":"bold","text-anchor":"middle","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3},sNow.v.toFixed(2)+(sNow.live?"":" *")));
+    labels.push({x:xs,y:ys,color:C_SPOTW,name:"Spot",value:sNow.v,
+      title:`${sNow.live?"Live":"Last"} Pepperstone spot · ${sNow.v.toFixed(3)} ${PRICE_UNIT}`});
     svg.appendChild(g); }
   // ── เหตุการณ์ข้างหน้า: ไอคอนเหนือกราฟ + เส้นตั้งตามวันที่
   if(ON("events")){ const lastX=[-1e9,-1e9];
@@ -778,22 +855,25 @@ function renderCombo(cur,past){
   cols.forEach((c,i)=>{ const xx=colX(i);
     if(c.gap){ const t=el("text",{x:xx,y:monY,fill:"#64748b","font-size":10,"text-anchor":"middle"},MONTH_SHORT[c.mon]); t.appendChild(el("title",{},c.sym+" หมดอายุแล้ว — เดือนนี้ไม่มีราคา future บนกราฟ (สัญญาแรกตอนนี้คือ "+shortSym(state.syms[0])+")")); svg.appendChild(t);
       svg.appendChild(el("text",{x:xx,y:monY+13,fill:ngSeason(c.mon).col,"font-size":11,"text-anchor":"middle",opacity:0.5},ngSeason(c.mon).emoji));
-      svg.appendChild(el("text",{x:xx,y:monY+24,fill:"#64748b","font-size":8,"text-anchor":"middle"},c.sym)); svg.appendChild(el("text",{x:xx,y:monY+34,fill:"#64748b","font-size":7.5,"text-anchor":"middle"},"หมดอายุแล้ว")); return; }
+      svg.appendChild(el("text",{x:xx,y:monY+24,fill:"#64748b","font-size":8,"text-anchor":"middle"},c.sym)); svg.appendChild(el("text",{x:xx,y:monY+34,fill:"#64748b","font-size":7.5,"text-anchor":"middle"},"Expired")); return; }
     if(c.zone==="future"){ const k=c.k, m=c.mon; svg.appendChild(el("text",{x:xx,y:monY,fill:"#cbd5e1","font-size":10,"text-anchor":"middle"},MONTH_SHORT[m])); svg.appendChild(el("text",{x:xx,y:monY+13,fill:ngSeason(m).col,"font-size":11,"text-anchor":"middle"},ngSeason(m).emoji)); const ct=el("text",{x:xx,y:monY+24,fill:"#7c8aa0","font-size":8,"text-anchor":"middle"},shortSym(state.syms[k])); ct.appendChild(el("title",{},periodText(state.syms[k]))); svg.appendChild(ct); const rg=el("text",{x:xx,y:monY+34,fill:"#5b6b82","font-size":7.5,"text-anchor":"middle"},periodRange(state.syms[k])); rg.appendChild(el("title",{},periodText(state.syms[k]))); svg.appendChild(rg); return; }
     const z=RR_Z[c.zone], now=c.zone==="now";
     svg.appendChild(el("text",{x:xx,y:monY,fill:z.col,"font-size":10,"font-weight":"bold","text-anchor":"middle"},MONTH_SHORT[c.mon]+" "+String(c.yr).slice(2)));
     svg.appendChild(el("text",{x:xx,y:monY+13,fill:ngSeason(c.mon).col,"font-size":11,"text-anchor":"middle"},ngSeason(c.mon).emoji));
-    const sl=el("text",{x:xx,y:monY+24,fill:C_SPOTW,"font-size":8.5,"font-weight":"bold","text-anchor":"middle"},now?"spot ตอนนี้":"spot "+MONTH_SHORT[c.mon]); sl.appendChild(el("title",{},"spot Pepperstone เดือน "+TH_MON[c.mon]+" "+c.yr+(c.avg!=null?" · เฉลี่ยราคาปิด "+c.avg.toFixed(3)+" จาก "+c.n+" วัน":" · ไม่มีข้อมูล"))); svg.appendChild(sl);
-    svg.appendChild(el("text",{x:xx,y:monY+34,fill:"#7c8aa0","font-size":7.5,"text-anchor":"middle"},now?(sNow?"ล่าสุด "+sNow.v.toFixed(2):"—"):(c.avg!=null?"เฉลี่ย "+c.avg.toFixed(2):"ไม่มีข้อมูล"))); });
+    const sl=el("text",{x:xx,y:monY+24,fill:C_SPOTW,"font-size":8.5,"font-weight":"bold","text-anchor":"middle"},now?"Spot Now":"Spot "+MONTH_SHORT[c.mon]); sl.appendChild(el("title",{},"spot Pepperstone เดือน "+TH_MON[c.mon]+" "+c.yr+(c.avg!=null?" · เฉลี่ยราคาปิด "+c.avg.toFixed(3)+" จาก "+c.n+" วัน":" · ไม่มีข้อมูล"))); svg.appendChild(sl);
+    svg.appendChild(el("text",{x:xx,y:monY+34,fill:"#7c8aa0","font-size":7.5,"text-anchor":"middle"},now?(sNow?"Last "+sNow.v.toFixed(2):"—"):(c.avg!=null?"Avg "+c.avg.toFixed(2):"No data"))); });
   rrOvDraw(svg,"main",ovM,p=>xDate(p.ms),p=>yMain(p.v),padL+6,mainTop+6);
   rrPanel(evs,seas,cols);
-  target.appendChild(svg); rrDetail(cols,target,pRoad);            // ลำดับ: กราฟหลัก → กราฟขยาย → Diff
+  svg.classList.add("rr-chart");
+  target.appendChild(svg);
+  rrLineLabels(svg,labels,padL,W-padR,mainTop,mainBot);
+  rrDetail(cols,target,pRoad);            // ลำดับ: กราฟหลัก → กราฟขยาย → Diff
   svg=el("svg",{preserveAspectRatio:"xMidYMid meet",viewBox:`0 ${dividerY-6} ${W} ${H-dividerY+6}`,"data-part":"diff"});
   svg.appendChild(el("line",{x1:padL,y1:dividerY,x2:W-padR,y2:dividerY,stroke:"#334155","stroke-width":1}));
   // ── Diff (ทำใหม่): หัวบอกวันที่ · แท่งส่วนต่าง · แกน x = ซีรีส์ราคา future (สัญญา / ราคาตอนนี้ / ราคาอดีต) ──
   const dNow=todayISO(), dPast=past?past.date:null, gapD=dPast?daysBetween(dPast,dNow):null;
-  svg.appendChild(el("text",{x:padL,y:diffTop-30,fill:"#e2e8f0","font-size":12,"font-weight":"bold"},`Diff · ปัจจุบัน ${thDate(dNow)} − อดีต ${dPast?thDate(dPast):"—"} (${diffUnit()})`));
-  svg.appendChild(el("text",{x:padL,y:diffTop-15,fill:"#94a3b8","font-size":9.5},dPast?`อดีต = snapshot ราคา future ที่บันทึกไว้เมื่อ ${thDate(dPast)} (${gapD} วันก่อนวันนี้)${past.sample?" · ข้อมูลตัวอย่าง":past.auto?" · บันทึกอัตโนมัติ":""} · เปลี่ยนวันได้ที่ช่อง "เทียบอดีต"`:"ยังไม่มี snapshot อดีต — ระบบบันทึกอัตโนมัติวันละครั้ง"));
+  svg.appendChild(el("text",{x:padL,y:diffTop-30,fill:"#e2e8f0","font-size":12,"font-weight":"bold"},`Price Diff · ${rrDateEN(dNow,true)} vs ${dPast?rrDateEN(dPast,true):"—"} (${diffUnit()})`));
+  svg.appendChild(el("text",{x:padL,y:diffTop-15,fill:"#94a3b8","font-size":9.5},dPast?`Snapshot from ${gapD} days ago${past.sample?" · Sample":""} · Change the date with Compare to`:"No prior snapshot available"));
   const diff=pRoad?diffOf(road.map(o=>o.v),pRoad.map(o=>o.v)):[];
   const ovX=rrOv("diff"), hasDiff=diff.some(v=>v!=null),dDom=hasDiff||ovX?symmetric(diff.concat(ovX?ovX.pts.map(p=>rrOvDiff(ovX,p)):[])):[-0.1,0.1];
   const yDiff=v=>diffTop+(diffBot-diffTop)*(1-(v-dDom[0])/((dDom[1]-dDom[0])||1));
@@ -801,13 +881,13 @@ function renderCombo(cur,past){
   svg.appendChild(el("text",{x:padL-7,y:yDiff(dDom[1])+4,fill:"#64748b","font-size":9,"text-anchor":"end"},dDom[1].toFixed(2)));
   svg.appendChild(el("text",{x:padL-7,y:yDiff(dDom[0])+4,fill:"#64748b","font-size":9,"text-anchor":"end"},dDom[0].toFixed(2)));
   const scDiff={svg,x,y:yDiff,colW};
-  if(hasDiff)drawDiffBars(scDiff,diff); else svg.appendChild(el("text",{x:(padL+W-padR)/2,y:(diffTop+diffBot)/2,fill:"#fb923c","font-size":11,"text-anchor":"middle"},"ต้องมีอดีตจึงคำนวณ Diff ได้"));
+  if(hasDiff)drawDiffBars(scDiff,diff); else svg.appendChild(el("text",{x:(padL+W-padR)/2,y:(diffTop+diffBot)/2,fill:"#fb923c","font-size":11,"text-anchor":"middle"},"A prior snapshot is needed to show the difference"));
   rrOvCol(svg,"diff",ovX,x,yDiff,colW,true,padL+300,diffTop-41);
   // แกน x = ซีรีส์ราคา future: ชื่อสัญญา · ราคาตอนนี้ · ราคาอดีต
   const axY=diffBot+8, fp=v=>v==null||isNaN(v)?"—":(+v).toFixed(2);
   svg.appendChild(el("line",{x1:padL,y1:axY,x2:W-padR,y2:axY,stroke:"#334155","stroke-width":1}));
   const rowY=[axY+15,axY+30,axY+45];
-  [["สัญญา","#7c8aa0"],["ตอนนี้",C_PRICE],["อดีต",C_PASTL]].forEach((r,i)=>svg.appendChild(el("text",{x:padL-7,y:rowY[i],fill:r[1],"font-size":8.5,"text-anchor":"end"},r[0])));
+  [["Contract","#7c8aa0"],["Now",C_PRICE],["Prev",C_PASTL]].forEach((r,i)=>svg.appendChild(el("text",{x:padL-7,y:rowY[i],fill:r[1],"font-size":8.5,"text-anchor":"end"},r[0])));
   for(let k=0;k<N;k++){
     svg.appendChild(el("line",{x1:x(k),y1:axY-3,x2:x(k),y2:axY+3,stroke:"#475569","stroke-width":1}));
     const sy=el("text",{x:x(k),y:rowY[0],fill:"#cbd5e1","font-size":9,"font-weight":"bold","text-anchor":"middle"},shortSym(state.syms[k])); sy.appendChild(el("title",{},periodText(state.syms[k]))); svg.appendChild(sy);
@@ -815,7 +895,7 @@ function renderCombo(cur,past){
     svg.appendChild(el("text",{x:x(k),y:rowY[2],fill:C_PASTL,"font-size":9.5,"font-weight":"bold","text-anchor":"middle"},pRoad?fp(pRoad[k].v):"—"));
   }
   if(hasSpot){ svg.appendChild(el("text",{x:xSpot,y:rowY[0],fill:C_SPOTW,"font-size":9,"font-weight":"bold","text-anchor":"middle"},"spot "+MONTH_SHORT[cols[iNow].mon])); svg.appendChild(el("text",{x:xSpot,y:rowY[1],fill:C_SPOTW,"font-size":9.5,"font-weight":"bold","text-anchor":"middle"},fp(sNow?sNow.v:null))); svg.appendChild(el("text",{x:xSpot,y:rowY[2],fill:"#64748b","font-size":9.5,"text-anchor":"middle"},"—")); }
-  svg.appendChild(el("text",{x:padL,y:rowY[2]+20,fill:"#64748b","font-size":9},`ตอนนี้ = ราคา future วันนี้ ${thDate(dNow)} · อดีต = ราคา future ณ ${dPast?thDate(dPast):"—"} · Δ = ตอนนี้ − อดีต`));
+  svg.appendChild(el("text",{x:padL,y:rowY[2]+20,fill:"#64748b","font-size":9},`Δ = Current futures price − Previous futures price`));
   target.appendChild(svg);
 }
 
@@ -848,7 +928,7 @@ function setPanelsForSystem(){
   getEl("boxCurrent").classList.toggle("collapsed",guide||mt5||bw||wx);
   ["boxPast","boxCompare","boxDiff"].forEach(id=>getEl(id).classList.toggle("collapsed",guide||combo||mt5||bw||wx));
   if(mt5||bw||wx)return;
-  getEl("hCurrent").textContent=combo?"RoadRadar · ภาพรวมทั้งหมดในกราฟเดียว":"Current · วันนี้";
+  getEl("hCurrent").textContent=combo?"RoadRadar · Natural Gas":"Current · วันนี้";
   getEl("hDiff").textContent=`Diff · ส่วนต่าง ปัจจุบัน − อดีต (${diffUnit()})`;
 }
 function setSubtitles(past){
@@ -856,7 +936,7 @@ function setSubtitles(past){
   const T={
     road:{ cur:"กราฟแสดง: เส้นราคา futures 12 เดือนล่วงหน้า ณ วันนี้ + ช่วง High/Low 1 เดือนของแต่ละสัญญา", past:`กราฟแสดง: เส้นราคาล่วงหน้า ณ วันอดีต (${d})`, cmp:"กราฟแสดง: เส้นราคาปัจจุบันซ้อนกับอดีต เพื่อดูการขยับ", diff:`กราฟแสดง: ส่วนต่างราคาปัจจุบันลบอดีต ราย contract (หน่วย ${diffUnit()})` },
     radar:{ cur:"กราฟแสดง: High/Low 2 แบบ — 6 เดือนหน้า (teal) + 1 เดือน/สัญญา (orange) + mean", past:`กราฟแสดง: High/Low ณ วันอดีต (${d})`, cmp:"กราฟแสดง: กรอบ High/Low ปัจจุบันซ้อนอดีต", diff:`กราฟแสดง: ส่วนต่างราคา base ราย window (หน่วย ${diffUnit()})` },
-    combo:{ cur:"กราฟแสดง: รวมทุกอย่าง (ราคา + H/L 2 แบบ + mean + อดีต + spot) และแถบ Diff ด้านล่าง มองครั้งเดียวเห็นภาพรวม" },
+    combo:{ cur:"Spot, seasonal pattern and the 12-contract futures curve" },
   }[sys]||{};
   getEl("subCurrent").textContent=T.cur||"";
   getEl("subPast").textContent=T.past||"";
@@ -2736,8 +2816,8 @@ const planMidCalc=p=>planMidIs50(p)?`(H ${p.H.toFixed(2)} + L ${p.L.toFixed(2)})
 const planMidSrc=p=>`${p.window.short[0]}–${p.window.short[6]}`;
 function planLegend(){
   if(!planMatchesChart())return [];
-  const out=[{key:"yellow",color:C_MEAN,label:planMidName(state.plan)+" 7 สัญญา",w:3},{key:"old",color:C_NOBUY,label:"ไม่BUY/ไม่SELL เดิม",dash:"8 4"}];
-  if(wxZoneForPlan(state.plan))out.push({key:"zone",color:WX_SKY,label:"โซน Weather",dash:"2 4"});
+  const out=[{key:"yellow",color:C_MEAN,label:"Plan Mid",w:3},{key:"old",color:C_NOBUY,label:"Buy/Sell Limits",dash:"8 4"}];
+  if(wxZoneForPlan(state.plan))out.push({key:"zone",color:WX_SKY,label:"Weather Zone",dash:"2 4"});
   return out;
 }
 
@@ -2748,6 +2828,7 @@ async function spotAvgFetch(){
   const t=todayUTC(), from=Date.UTC(t.getUTCFullYear(),t.getUTCMonth()-RR_MONTH_BACK,1), days=Math.max(31,Math.round((t.getTime()-from)/864e5)+1)+31;   // +31 วัน: ไว้คำนวณค่าเฉลี่ยเคลื่อนที่ 30 วันตั้งแต่วันแรกของกราฟ
   const sy0=rrSeasYears(), fs=state.fullList[firstActiveIdx(state.fullList)], fsym=fs?shortSym(fs):"";
   const [h,s,f]=await Promise.all([get("/api/mt5/spot_avg?days="+days),get(sy0.set?"/api/mt5/spot_seasonal?y_from="+sy0.a+"&y_to="+sy0.b:"/api/mt5/spot_seasonal?years=3"),fsym?get("/api/mt5/fut_hist?sym="+fsym):null]);
+  if(rrSeasYears().a!==sy0.a||rrSeasYears().b!==sy0.b){ state.saBusy=false; return spotAvgFetch(); }
   state.futHist=(f&&f.ok&&Array.isArray(f.daily))?f:null;
   state.spotHist=(h&&h.ok&&Array.isArray(h.daily))?h:null; state.spotSeas=(s&&s.ok&&s.months)?s:null; state.spotAvg=spotAvgCalc();
   state.saAt=Date.now(); state.saBusy=false; if(["combo","road","radar"].includes(state.system))renderAll();
@@ -2756,46 +2837,28 @@ function spotAvgEnsure(){ if(!state.saBusy&&Date.now()-(state.saAt||0)>300000)sp
 const spotAvgOn=()=>!!(planShow("spotavg")&&state.spotAvg&&state.spotAvg.ok&&state.spotAvg.avg!=null);
 const spotAvgArr=()=>spotAvgOn()?[state.spotAvg.avg]:[];
 
-// ป้ายอธิบายเส้นที่ขอบขวาของกราฟ: จัดไม่ให้ซ้อนกัน (เลื่อนตามพื้นที่) + เส้นนำเล็ก ๆ จากเส้นไปป้าย
-function drawRightLabels(svg,xr,items,top,bot){
-  items.forEach(it=>{ it.h=it.rows.reduce((a,r)=>a+r[1]+3,0); it.top=it.y-it.h/2; });
-  items.sort((a,b)=>a.top-b.top);
-  let cur=top; items.forEach(it=>{ it.top=Math.max(it.top,cur); cur=it.top+it.h+6; });
-  let lim=bot; for(let i=items.length-1;i>=0;i--){ const it=items[i]; if(it.top+it.h>lim)it.top=lim-it.h; lim=it.top-6; }
-  items.forEach(it=>{
-    const cy=it.top+it.h/2;
-    if(Math.abs(cy-it.y)>3)svg.appendChild(el("polyline",{points:`${xr},${it.y} ${xr+4},${it.y} ${xr+6},${cy}`,fill:"none",stroke:it.color,"stroke-width":1,opacity:0.7}));
-    const g=el("g",{}); if(it.title)g.appendChild(el("title",{},it.title));
-    let ty=it.top+it.rows[0][1];
-    it.rows.forEach((r,i)=>{ g.appendChild(el("text",{x:xr+8,y:ty,fill:i<2?it.color:(r[3]||"#e5e7eb"),"font-size":r[1],"font-weight":r[2],"paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3},r[0])); ty+=r[1]+3; });
-    svg.appendChild(g);
-  });
-}
-
 // ── เส้นแผนบนกราฟ RoadRadar ──
-function drawPlanLines(svg,x,y,colW,xRight,labels){
+function drawPlanLines(svg,x,y,colW,labels){
   if(!planMatchesChart())return;
   const p=state.plan, nb=p.lines.no_buy, ns=p.lines.no_sell;
   const x0=x(0)-colW/2, x1=x(PLAN_WIN-1)+colW/2, w=x1-x0;
-  const lab=(txt,yy,col,dy,fs)=>svg.appendChild(el("text",{x:x1+4,y:yy+(dy||3.5),fill:col,"font-size":fs||9.5,"font-weight":"bold","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3},txt));
+
 
   if(planShow("old")){                                           // เส้นไม่BUY/ไม่SELL เดิม — ซ่อนเป็นค่าเริ่มต้น
     svg.appendChild(el("rect",{x:x0,y:y(p.H),width:w,height:Math.max(0,y(nb)-y(p.H)),fill:C_NOBUY,opacity:0.10}));
     svg.appendChild(el("rect",{x:x0,y:y(ns),width:w,height:Math.max(0,y(p.L)-y(ns)),fill:C_NOSELL,opacity:0.10}));
     const ln=(v,col)=>svg.appendChild(el("line",{x1:x0,y1:y(v),x2:x1,y2:y(v),stroke:col,"stroke-width":2,"stroke-dasharray":"8 4"}));
     ln(nb,C_NOBUY); ln(ns,C_NOSELL);
-    lab(`ไม่BUY ${nb.toFixed(2)}`,y(nb),C_NOBUY); lab(`ไม่SELL ${ns.toFixed(2)}`,y(ns),C_NOSELL);
+    labels.push({x:x1,y:y(nb),color:C_NOBUY,name:"Buy Limit",value:nb},
+      {x:x1,y:y(ns),color:C_NOSELL,name:"Sell Limit",value:ns});
     if(!p.status.buy_ok||!p.status.sell_ok)                       // ราคาสัญญาแรกอยู่ในโซนห้าม → มาร์กวงรอบจุดแรก
       svg.appendChild(el("circle",{cx:x(0),cy:y(p.base),r:8,fill:"none",stroke:p.status.buy_ok?C_NOSELL:C_NOBUY,"stroke-width":2}));
   }
-  if(planShow("yellow")){                                         // เส้นเหลือง = กึ่งกลางกรอบ H/L ของ 7 สัญญา · ป้ายอยู่ขอบขวา (ไม่ทับเส้นราคา)
-    const mid=planMid(p), ym=y(mid), basis=p.spot&&p.spot.basis!=null?p.spot.basis:null, xr=xRight!=null?xRight:x1+8;
+  if(planShow("yellow")){
+    const mid=planMid(p), ym=y(mid);
     svg.appendChild(el("line",{x1:x0,y1:ym,x2:x1,y2:ym,stroke:C_MEAN,"stroke-width":2.8,opacity:0.95}));
-    const rows=[[planMidName(p)+" 7 สัญญา",9.5,"bold"],[mid.toFixed(2),15,"bold"],[planMidCalc(p),8.5,"normal"],["H "+p.H.toFixed(3)+" ("+p.H_at+") · L "+p.L.toFixed(3)+" ("+p.L_at+")",8,"normal"],["กรอบ "+planMidSrc(p),8.5,"normal"],["ด่าน: BUY↓ SELL↑",8.5,"normal"]];
-    if(basis!=null)rows.push(["สเกล spot (CFD) "+(mid+basis).toFixed(2),8.5,"normal"]);
-    const title="เส้นเหลือง = "+planMidName(p)+"ของ 7 สัญญา ("+planMidSrc(p)+") = "+planMidCalc(p)+" = "+mid.toFixed(3)+" · H สูงสุด "+p.H.toFixed(3)+" ("+p.H_at+") · L ต่ำสุด "+p.L.toFixed(3)+" ("+p.L_at+") · ด่านแบบเหลือง: BUY ได้เมื่อราคาต่ำกว่า SELL ได้เมื่อสูงกว่า";
-    const it={y:ym,color:C_MEAN,rows,title};
-    if(labels)labels.push(it); else drawRightLabels(svg,xr,[it],0,1e5);
+    labels.push({x:x1,y:ym,color:C_MEAN,name:"Plan Mid",value:mid,
+      title:`Plan Mid · ${planMidSrc(p)} · ${planMidCalc(p)} = ${mid.toFixed(3)} ${PRICE_UNIT}`});
   }
   if(planShow("zone"))wxDrawZoneLines(svg,x0,x1,y,p);
 }

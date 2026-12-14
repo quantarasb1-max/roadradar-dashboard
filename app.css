@@ -114,3 +114,31 @@ text { font-family: "Segoe UI", system-ui, sans-serif; }
 .side-toggle:hover { color: var(--aqua); border-color: var(--aqua); }
 body.side-collapsed main { grid-template-columns: 1fr; }
 body.side-collapsed .side { display: none; }
+
+/* Keep axis and month labels legible in narrow RoadRadar panels. */
+.rr-plot { overflow-x: auto; }
+.chart-wrap svg.rr-chart, #rrDetail .rr-plot svg { min-width: 760px; }
+
+@media (max-width: 900px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar .brand { flex: 1 0 100%; }
+  .topbar .tabs { flex: 1; min-width: 0; flex-wrap: wrap; }
+  #planBody > div:has(> table) { overflow-x: auto; }
+}
+
+.rr-line-label {
+  fill: color-mix(in srgb, var(--line-color) 52%, #f1f5f9);
+  stroke: #0a0e1a;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rr-line-leader {
+  stroke-width: 0.85px;
+  opacity: 0.55;
+  pointer-events: none;
+}
