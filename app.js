@@ -16,6 +16,14 @@ function ngSeason(m) {
   if (m === 9 || m === 10)            return { short:"Fall",        emoji:"🍂", col:"#FB923C" };
   return { short:"Early Winter", emoji:"🧊", col:"#818CF8" };
 }
+function rrSeasonIcon(month,x,y,dim=false){
+  const season=ngSeason(month);
+  const motion=month>=4&&month<=5?"spring":month>=6&&month<=8?"summer":month>=9&&month<=10?"fall":"winter";
+  const icon=el("g",{transform:`translate(${x} ${y})`,opacity:dim?0.5:1,class:"rr-season-icon"});
+  icon.appendChild(el("title",{},season.short));
+  icon.appendChild(el("text",{class:`rr-season-${motion}`,fill:season.col,"font-size":11,"text-anchor":"middle"},season.emoji));
+  return icon;
+}
 const C_PRICE="#38bdf8", C_1M="#fb923c", C_WIN="#2dd4bf", C_MEAN="#facc15",
       C_PAST="#94a3b8", C_ACCENT="#a78bfa", C_SPOT="#f472b6", UP="#34d399", DN="#f87171";
 
@@ -328,7 +336,17 @@ function rrSlider(host,o){
   const pc=v=>(v-o.min)/(o.max-o.min)*100, w=document.createElement("div"); w.className="rr-sl"; w.dataset.sl=o.id;
   w.innerHTML=`<div class="rr-sl-n">${o.name}</div><div class="rr-sl-b"><div class="rr-sl-t">${o.ticks.map(t=>`<span style="left:${pc(t[0])}%" class="${t[0]>=o.a-1e-9&&t[0]<=o.b+1e-9?"on":""}">${t[1]}</span>`).join("")}</div><div class="rr-sl-r"><i class="rr-sl-m"><em></em></i><b class="rr-sl-h" data-h="a"></b><b class="rr-sl-h" data-h="b"></b></div></div><div class="rr-sl-v"></div>`;
   host.appendChild(w); const tr=w.querySelector(".rr-sl-r"), mid=w.querySelector(".rr-sl-m"), [ha,hb]=w.querySelectorAll(".rr-sl-h"), lab=w.querySelector(".rr-sl-v"); let a=o.a,b=o.b;
-  const paint=()=>{ ha.style.left=pc(a)+"%"; hb.style.left=pc(b)+"%"; mid.style.left=pc(a)+"%"; mid.style.width=(pc(b)-pc(a))+"%"; lab.textContent=o.fmt(a,b); }; paint();
+  const paint=()=>{
+    const start=pc(a), end=pc(b);
+    ha.style.left=start+"%";
+    hb.style.left=end+"%";
+    mid.style.left=start+"%";
+    mid.style.width=(end-start)+"%";
+    // Keep both handles reachable when the user selects a single seasonal year.
+    tr.classList.toggle("rr-sl-stacked",o.id==="years"&&a===b);
+    lab.textContent=o.fmt(a,b);
+  };
+  paint();
   const start=(e,k)=>{ e.preventDefault(); e.stopPropagation(); rrDragging=true; const W=tr.getBoundingClientRect().width||1, x0=e.clientX, a0=a, b0=b, sn=o.snap||(v=>v);
     const mv=ev=>{ const d=(ev.clientX-x0)/W*(o.max-o.min); if(k==="a")a=sn(Math.max(o.min,Math.min(a0+d,b-o.span))); else if(k==="b")b=sn(Math.min(o.max,Math.max(b0+d,a+o.span))); else { const q=Math.max(o.min-a0,Math.min(d,o.max-b0)); a=sn(a0+q); b=sn(b0+q); } paint(); };
     const up=()=>{ window.removeEventListener("pointermove",mv); window.removeEventListener("pointerup",up); window.removeEventListener("pointercancel",up); rrDragging=false; if(a!==a0||b!==b0)o.on(a,b); else renderAll(); };
@@ -404,7 +422,7 @@ function rrTree(){
   if(!on||!ch){ if(box)box.style.display="none"; return; }
   if(!box){ box=document.createElement("div"); box.id="rrTree"; ch.insertAdjacentElement("afterend",box); }
   box.style.display="";
-  const f=state.futHist, t=todayUTC(), from=rrISO(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()-RR_PAST_MONTHS,1)), comboDiff=state.system==="combo"?ch.querySelector('svg[data-part="diff"]'):null;
+  const f=state.futHist, t=todayUTC(), from=rrISO(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()-RR_PAST_MONTHS,1)), comboDiff=state.system==="combo"?ch.querySelector('[data-rr-view="diff"]'):null;
   if(!f||!f.daily||f.daily.length<3){ box.innerHTML='<div class="rt-h"><b>🧩 ราคาปิดรายวันของสัญญาแรก</b><span>ยังไม่มีข้อมูล (รอ backend)</span></div>'; return; }
   const rows=f.daily.map((r,i)=>({date:r.date,v:+r.close,p:i?(r.close/f.daily[i-1].close-1)*100:0})).filter(r=>r.date>=from), dates=new Set(rows.map(r=>r.date)); [...rrSel].forEach(d=>{ if(!dates.has(d))rrSel.delete(d); });
   const W=600,H=330, items=rows.map(r=>({r,a:Math.max(0.6,Math.abs(r.p))})).sort((a,b)=>b.a-a.a), mxP=Math.max(...rows.map(r=>Math.abs(r.p)),0.01); rrSquarify(items,0,0,W,H);
@@ -415,7 +433,10 @@ function rrTree(){
   box.innerHTML=`<div class="rt-h"><b>🧩 ${f.sym} ราคาปิดทุกวัน 2 เดือน + Diff</b><span>${rows.length} วัน · ขนาด = % เปลี่ยนจากวันก่อน · เขียวขึ้น แดงลง · ${planEsc(f.source||"")}</span></div>
   <div class="rt-b"><svg class="rt-t" viewBox="0 0 ${W} ${H}">${items.map(tile).join("")}</svg><svg class="rt-g" viewBox="0 0 ${GW} ${H}">${g}</svg></div>
   <div class="rt-c"><span class="rt-chip" data-d="*">⠿ ลาก${rrSel.size?" "+rrSel.size+" วันที่เลือก":"ทั้งเส้น "+f.sym}ไปวางบนกราฟ</span><span>หรือใส่ใน:</span>${RR_DROPS[state.system].map(d=>`<button type="button" data-put="${d[0]}">${d[1]}</button>`).join("")}<button type="button" data-put="*">ทุกกราฟ</button>${rrSel.size?'<button type="button" data-sel="0">เลิกเลือก</button>':""}<button type="button" data-clr="1">ล้างที่ใส่ไว้ทั้งหมด</button></div>${state.system==="combo"?'<div class="rt-diff"></div>':""}`;
-  rrExpandBind(box,box.querySelector(".rt-h")); const diffHost=box.querySelector(".rt-diff"); if(comboDiff&&diffHost)diffHost.appendChild(comboDiff);
+  rrExpandBind(box,box.querySelector(".rt-h")); const diffHost=box.querySelector(".rt-diff"); if(comboDiff&&diffHost){
+    diffHost.appendChild(comboDiff);
+    comboDiff.querySelector(".rr-plot").scrollLeft=rrPlotScroll.get("diff")||0;
+  }
   box.querySelectorAll("[data-d]").forEach(e=>e.addEventListener("pointerdown",ev=>rrTreeDown(ev,e.dataset.d,rows)));
   box.querySelectorAll("[data-put]").forEach(b=>b.addEventListener("click",()=>{ const ds=rrSel.size?[...rrSel]:rows.map(r=>r.date); (b.dataset.put==="*"?RR_DROPS[state.system].map(d=>d[0]):[b.dataset.put]).forEach(k=>rrOvSet(rrDropKey(k),ds)); b.blur(); renderAll(); }));
   const cl=box.querySelector("[data-clr]"); cl.addEventListener("click",()=>{ cl.blur(); rrOvClear(); }); const s0=box.querySelector("[data-sel]"); if(s0)s0.addEventListener("click",()=>{ rrSel.clear(); renderAll(); });
@@ -454,6 +475,83 @@ const rrDetailOpen=()=>{ try{ return localStorage.getItem("rr.detail.open")!=="0
 function rrMovAvg(daily,n){ const rows=(daily||[]).filter(r=>r.close!=null).map(r=>({ms:Date.parse(r.date+"T00:00:00Z"),v:+r.close,date:r.date})); const out={};
   rows.forEach((r,i)=>{ const lo=r.ms-(n-1)*864e5; let s=0,c=0; for(let j=i;j>=0&&rows[j].ms>=lo;j--){ s+=rows[j].v; c++; } out[r.date]={v:s/c,n:c,full:rows[0].ms<=lo+4*864e5}; }); return out; }
 const rrDetailMode=()=>{ try{ return localStorage.getItem("rr.detail.mode")==="m"?"m":"d"; }catch{ return "d"; } };
+function rrSeasonYearsControl(box,today){
+  const sy=rrSeasYears(), ly=new Date(today).getUTCFullYear()-1, yt=[]; for(let y=2015;y<=ly;y+=2)yt.push([y,y]); if((ly-2015)%2)yt.push([ly,ly]);
+  rrSlider(box,{id:"years",name:"Seasonal Years",min:2015,max:ly,a:sy.a,b:sy.b,span:0,ticks:yt,snap:v=>Math.round(v),fmt:(a,b)=>{ const u=state.spotSeas&&state.spotSeas.daily&&state.spotSeas.daily.years; return a+"–"+b+(u&&u.length<b-a+1&&a===sy.a&&b===sy.b?" ("+u.length+"Y of data)":""); },on:(a,b)=>{ rrLS("rr.seas.years",a===ly-2&&b===ly?null:a+"-"+b); state.saAt=0; spotAvgFetch(); renderAll(); }});
+}
+
+const rrMonthIndex=(year,month)=>year*12+month-1;
+const rrMonthStart=index=>Date.UTC(Math.floor(index/12),index%12,1);
+
+function rrMonthlyRange(cols,today){
+  const current=new Date(today), last=cols.at(-1);
+  const now=rrMonthIndex(current.getUTCFullYear(),current.getUTCMonth()+1);
+  const min=rrMonthIndex(2015,1), max=rrMonthIndex(last.yr,last.mon)+1;
+  const saved=/^(\d+),(\d+)$/.exec(rrLS("rr.detail.months")||"");
+  const b=saved?Math.min(max,Math.max(min+1,+saved[2])):max;
+  const a=saved?Math.min(b-1,Math.max(min,+saved[1])):now-RR_MONTH_BACK;
+  return {min,max,now,a,b,set:!!saved,t0:rrMonthStart(a),t1:rrMonthStart(b)};
+}
+
+function rrMonthlyControls(box,range){
+  const {min,max,now,a,b,set}=range;
+  const ticks=[];
+  for(let month=min;month<=max;month+=24)ticks.push([month,Math.floor(month/12)]);
+  const monthLabel=m=>`${MONTH_SHORT[m%12+1]} ${Math.floor(m/12)}`;
+  const save=(start,end)=>{ rrLS("rr.detail.months",`${start},${end}`); renderAll(); };
+  rrSlider(box,{id:"months",name:"Chart Range",min,max,a,b,span:1,ticks,snap:Math.round,
+    fmt:(start,end)=>monthLabel(start)+" – "+monthLabel(end-1),on:save});
+  const presets=document.createElement("div");
+  presets.className="rr-pre";
+  const options=[["Default",now-RR_MONTH_BACK],["2M",now-2],["1Y",now-12],["3Y",now-36],["All (2015)",min]];
+  for(const [label,start] of options){
+    const active=label==="Default"?!set:set&&a===Math.max(min,start)&&b===max;
+    const button=Object.assign(document.createElement("button"),{type:"button",textContent:label});
+    button.classList.toggle("on",active);
+    button.setAttribute("aria-pressed",String(active));
+    button.addEventListener("click",()=>{
+      if(label==="Default"){ rrLS("rr.detail.months",null); renderAll(); }
+      else save(Math.max(min,start),max);
+    });
+    presets.appendChild(button);
+  }
+  box.appendChild(presets);
+}
+
+// The chart views share one plot size, price axis and independently scrollable frame.
+const RR_PLOT={W:990,padL:58,padR:64,RA:34,height:272};
+const rrPlotScroll=new Map();
+
+function rrPlot(host,svg,key,label){
+  const frame=document.createElement("div");
+  frame.className="rr-plot-frame";
+  frame.dataset.rrView=key;
+  const hint=document.createElement("p");
+  hint.className="rr-plot-hint";
+  hint.textContent="Scroll chart horizontally";
+  hint.setAttribute("aria-hidden","true");
+  const plot=document.createElement("div");
+  plot.className="rr-plot";
+  plot.tabIndex=0;
+  plot.setAttribute("role","region");
+  plot.setAttribute("aria-label",label);
+  plot.appendChild(svg);
+  frame.append(hint,plot);
+  host.appendChild(frame);
+  plot.scrollLeft=rrPlotScroll.get(key)||0;
+  plot.addEventListener("scroll",()=>rrPlotScroll.set(key,plot.scrollLeft),{passive:true});
+}
+
+function rrPriceAxis(svg,domain,y,titleY){
+  const {W,padL,padR}=RR_PLOT;
+  for(let i=0;i<=4;i++){
+    const value=domain[0]+(domain[1]-domain[0])*i/4, yy=y(value);
+    svg.appendChild(el("line",{x1:padL,y1:yy,x2:W-padR,y2:yy,stroke:"#334155","stroke-opacity":0.65}));
+    svg.appendChild(el("text",{x:padL-7,y:yy+4,fill:"#94a3b8","font-size":10.5,"text-anchor":"end"},value.toFixed(2)));
+  }
+  svg.appendChild(el("text",{x:padL-7,y:titleY,fill:"#94a3b8","font-size":9,"text-anchor":"end"},PRICE_UNIT));
+}
+
 function rrDetail(cols,host,pRoad){
   if(!host)return;
   const box=document.createElement("div"); box.id="rrDetail"; host.appendChild(box);
@@ -461,36 +559,68 @@ function rrDetail(cols,host,pRoad){
     #rrDetail{margin-top:8px;border:1px solid var(--border,#1f2937);border-radius:10px;padding:8px 10px;background:rgba(15,23,42,.35);font-size:12px}
     #rrDetail .rd-b{margin-left:auto;display:flex;gap:4px} #rrDetail .rd-b button{border:1px solid #334155;background:#111827;color:#cbd5e1;border-radius:9px;padding:2px 12px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer} #rrDetail .rd-b button.on{background:#22d3ee;border-color:#22d3ee;color:#04222a}
     #rrDetail .rd-h{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;cursor:pointer;user-select:none}
-    #rrDetail .rd-h b{font-size:13px} #rrDetail .rd-h span{color:var(--muted,#94a3b8)} #rrDetail .rd-h i{font-style:normal;font-family:var(--fx-num,inherit);color:#e5e7eb}
+    #rrDetail .rd-h b{font-size:13px}
     #rrDetail svg{width:100%;height:auto;display:block;margin-top:4px}`; document.head.appendChild(st); }
   const mode=rrDetailMode(), ON=planShow, open=rrDetailOpen(), fp=v=>(+v).toFixed(3), fd=rrDateEN;
   // ── ช่วงเวลา: อัตโนมัติ = ต้นเดือนแรกของอดีต → สิ้นเดือนของสัญญาแรก (ถ้าอยู่ไม่เกิน 2 เดือนจากเดือนนี้) · เลือกเองได้ด้วยแถบ
   const c0=cols[0], iNow=cols.findIndex(c=>c.zone==="now"), atFront=state.syms[0]===state.fullList[firstActiveIdx(state.fullList)], f0=symParse(state.syms[0]), cN=cols[iNow], today=todayUTC().getTime();
   const endMon=f0&&atFront&&(f0.yr*12+f0.mon)-(cN.yr*12+cN.mon)<=2?{yr:f0.yr,mon:f0.mon}:{yr:cN.yr,mon:cN.mon}, cL=cols[cols.length-1], maxT=Date.UTC(cL.yr,cL.mon,1), auto={t0:Date.UTC(c0.yr,c0.mon-1,1),t1:Date.UTC(endMon.yr,endMon.mon,1)};
-  const rg=mode==="m"?Object.assign({set:false},auto):rrDetailRange(auto,maxT), t0=rg.t0, t1=rg.t1; { const dl=state.spotHist&&state.spotHist.daily; if(dl&&dl.length&&rrISO(t0)<dl[0].date)rrFullEnsure(); }
+  const rg=mode==="m"?rrMonthlyRange(cols,today):rrDetailRange(auto,maxT), {t0,t1}=rg;
+  const daily=state.spotHist?.daily;
+  if(open&&daily?.length&&rrISO(t0)<daily[0].date)rrFullEnsure();
   const ser=rrSerRange(t0,t1);
-  if(ser.length<2){ box.innerHTML=`<div class="rd-h"><b>Daily Detail</b><span>Not enough daily prices</span></div>`; return; }
-  const first=ser[0], last=ser[ser.length-1], chg=last.v-first.v;
-  const hiOf=p=>p.hi!=null?+p.hi:p.v, loOf=p=>p.lo!=null?+p.lo:p.v, hiP=ser.reduce((a,b)=>hiOf(b)>hiOf(a)?b:a), loP=ser.reduce((a,b)=>loOf(b)<loOf(a)?b:a);
+  const first=ser[0], last=ser.at(-1), chg=first?last.v-first.v:0;
+  const hiOf=p=>p.hi!=null?+p.hi:p.v, loOf=p=>p.lo!=null?+p.lo:p.v, hiP=ser.reduce((a,b)=>!a||hiOf(b)>hiOf(a)?b:a,null), loP=ser.reduce((a,b)=>!a||loOf(b)<loOf(a)?b:a,null);
   const rng=ser.filter(p=>p.hi!=null&&p.lo!=null), rngC=rng.filter(p=>!p.live), avgR=rngC.length?rngC.reduce((a,p)=>a+(+p.hi-+p.lo),0)/rngC.length:null;
-  box.innerHTML=`<div class="rd-h" id="rrDetailHead" title="${open?"Collapse":"Expand"}"><b>${mode==="m"?"Monthly Detail":"Daily Detail · "+rrDateEN(rrISO(t0))+"–"+rrDateEN(rrISO(t1-864e5),true)} ${open?"▾":"▸"}</b>
-    <span>Spot ${fd(first.date)} → ${fd(last.date)} (${ser.length} trading days)</span>
-    <span>Change <i style="color:${chg>=0?UP:DN}">${chg>=0?"+":""}${chg.toFixed(3)} (${chg>=0?"+":""}${(chg/first.v*100).toFixed(1)}%)</i></span>
-    <span>High <i>${fp(hiOf(hiP))}</i> ${fd(hiP.date)}</span><span>Low <i>${fp(loOf(loP))}</i> ${fd(loP.date)}</span>
-    ${avgR!=null?`<span>Avg Daily Range <i>${avgR.toFixed(3)}</i></span>`:""}<div class="rd-b"><button type="button" data-rdm="d" class="${mode==="d"?"on":""}">Daily</button><button type="button" data-rdm="m" class="${mode==="m"?"on":""}">Monthly</button></div></div>`;
-  rrExpandBind(box,getEl("rrDetailHead"));
-  box.querySelectorAll("[data-rdm]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); try{ localStorage.setItem("rr.detail.mode",b.dataset.rdm); localStorage.setItem("rr.detail.open","1"); }catch{} renderAll(); }));
-  getEl("rrDetailHead").addEventListener("click",()=>{ try{ localStorage.setItem("rr.detail.open",rrDetailOpen()?"0":"1"); }catch{} renderAll(); });
+  box.innerHTML=`<div class="rd-h">
+    <button type="button" class="rr-detail-toggle" id="rrDetailHead" aria-expanded="${open}" aria-controls="rrDetailContent">
+      <span>${mode==="m"?"Monthly Detail":"Daily Detail"}</span><span aria-hidden="true">${open?"▾":"▸"}</span>
+    </button>
+    <div class="rd-b" aria-label="ความละเอียดของกราฟ"><button type="button" data-rdm="d" aria-pressed="${mode==="d"}" class="${mode==="d"?"on":""}">Daily</button><button type="button" data-rdm="m" aria-pressed="${mode==="m"}" class="${mode==="m"?"on":""}">Monthly</button></div>
+    </div><div id="rrDetailContent" ${open?"":"hidden"}></div>`;
+  box.querySelectorAll("[data-rdm]").forEach(button=>button.addEventListener("click",()=>{
+    rrLS("rr.detail.mode",button.dataset.rdm);
+    rrLS("rr.detail.open","1");
+    renderAll();
+    getEl("rrDetail")?.querySelector("[data-rdm].on")?.focus();
+  }));
+  getEl("rrDetailHead").addEventListener("click",()=>{
+    rrLS("rr.detail.open",open?"0":"1");
+    renderAll();
+    getEl("rrDetailHead")?.focus();
+  });
   if(!open)return;
-  if(mode==="m")return rrDetailMonthly(box,cols,pRoad);
+  const content=getEl("rrDetailContent"), summary=document.createElement("div");
+  summary.className="rr-detail-stats";
+  if(first){
+    summary.innerHTML=`<span>Spot <b>${fd(first.date)} – ${fd(last.date)}</b> · ${ser.length} trading days</span>
+      <span>Change <b style="color:${chg>=0?UP:DN}">${chg>=0?"+":""}${chg.toFixed(3)} (${first.v?(chg/first.v*100).toFixed(1):"—"}%)</b></span>
+      <span>High <b>${fp(hiOf(hiP))}</b> · ${fd(hiP.date)}</span><span>Low <b>${fp(loOf(loP))}</b> · ${fd(loP.date)}</span>
+      ${avgR!=null?`<span>Avg Daily Range <b>${avgR.toFixed(3)}</b></span>`:""}`;
+    content.appendChild(summary);
+  }
+  if(mode==="m"){
+    rrMonthlyControls(content,rg);
+    rrSeasonYearsControl(content,today);
+    rrDetailMonthly(content,cols,pRoad,rg,ser);
+    rrExpandBind(box);
+    return;
+  }
   // ── แถบเลือก: ช่วงเวลาบนกราฟ + ปีที่ใช้คิด Seasonal
   { const yr=ms=>new Date(ms).getUTCFullYear(), ticks=[]; for(let y=2015;y<=yr(maxT);y+=2)ticks.push([Date.UTC(y,0,1),y]);
-    rrSlider(box,{id:"time",name:"Chart Range",min:Date.UTC(2015,0,1),max:maxT,a:t0,b:t1,span:14*864e5,ticks,snap:v=>Math.round(v/864e5)*864e5,fmt:(a,b)=>rrDateEN(rrISO(a))+" – "+rrDateEN(rrISO(b),true),on:(a,b)=>{ rrLS("rr.detail.range",rrISO(a)+","+rrISO(b)); renderAll(); }});
-    const pr=document.createElement("div"); pr.className="rr-pre"; pr.innerHTML=[["","2M"],["6","6M"],["12","1Y"],["36","3Y"],["all","All (2015)"]].map(p=>`<button type="button" data-pre="${p[0]}" class="${p[0]===""&&!rg.set?"on":""}">${p[1]}</button>`).join(""); box.appendChild(pr);
+    rrSlider(content,{id:"time",name:"Chart Range",min:Date.UTC(2015,0,1),max:maxT,a:t0,b:t1,span:14*864e5,ticks,snap:v=>Math.round(v/864e5)*864e5,fmt:(a,b)=>rrDateEN(rrISO(a))+" – "+rrDateEN(rrISO(b),true),on:(a,b)=>{ rrLS("rr.detail.range",rrISO(a)+","+rrISO(b)); renderAll(); }});
+    const pr=document.createElement("div"); pr.className="rr-pre"; pr.innerHTML=[["","2M"],["6","6M"],["12","1Y"],["36","3Y"],["all","All (2015)"]].map(p=>`<button type="button" data-pre="${p[0]}" class="${p[0]===""&&!rg.set?"on":""}">${p[1]}</button>`).join(""); content.appendChild(pr);
     pr.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ const k=b.dataset.pre, n=new Date(today); rrLS("rr.detail.range",k===""?null:rrISO(k==="all"?Date.UTC(2015,0,1):Date.UTC(n.getUTCFullYear(),n.getUTCMonth()-(+k),1))+","+rrISO(auto.t1)); renderAll(); }));
-    const sy=rrSeasYears(), ly=yr(today)-1, yt=[]; for(let y=2015;y<=ly;y+=2)yt.push([y,y]); if((ly-2015)%2)yt.push([ly,ly]);
-    rrSlider(box,{id:"years",name:"Seasonal Years",min:2015,max:ly,a:sy.a,b:sy.b,span:0,ticks:yt,snap:v=>Math.round(v),fmt:(a,b)=>{ const u=state.spotSeas&&state.spotSeas.daily&&state.spotSeas.daily.years; return a+"–"+b+(u&&u.length<b-a+1&&a===sy.a&&b===sy.b?" ("+u.length+"Y of data)":""); },on:(a,b)=>{ rrLS("rr.seas.years",a===ly-2&&b===ly?null:a+"-"+b); state.saAt=0; spotAvgFetch(); renderAll(); }}); }
-  const W=990,H=372,padL=58,padR=64,RA=34,top=52,bot=H-60, nDays=(t1-t0)/864e5, dense=nDays>170;
+  }
+  rrSeasonYearsControl(content,today);
+  if(ser.length<2){
+    const message=document.createElement("p");
+    message.className="rr-detail-empty";
+    message.textContent="Not enough daily prices";
+    content.appendChild(message);
+    return;
+  }
+  const {W,padL,padR,RA,height}=RR_PLOT, top=52, bot=top+height, H=bot+60, nDays=(t1-t0)/864e5, dense=nDays>170;
   const X=ms=>padL+(ms-t0)/(t1-t0)*(W-padL-padR), XD=ms=>X(ms+432e5), dayW=(W-padL-padR)/((t1-t0)/864e5);
   // ── ข้อมูลรายวันทุกเส้น
   const sNow=rrSpotNow(), sa=spotAvgOn()?state.spotAvg:null, N=sa?sa.days:spotAvgDays(), ma=ON("spotavg")?rrMovAvg(rrDailyAll(),N):{}, ovD=rrOv("d");
@@ -511,8 +641,7 @@ function rrDetail(cols,host,pRoad){
     svg.appendChild(el("rect",{x:X(ms),y:top,width:w,height:bot-top,fill:col,opacity:now?0.10:fu?0.08:(m%2?0.07:0.035)}));
     if(w>26)svg.appendChild(el("text",{x:X(ms)+w/2,y:top-30,fill:now?C_SPOT:fu?C_PRICE:"#cbd5e1","font-size":w<50?9:11,"font-weight":"bold","text-anchor":"middle"},byY?y:MONTH_SHORT[mo]+" "+String(y).slice(2)+(w<90?"":now?" · Now":fu?" · Futures":" · Past"))); ms=nx; }
   if(byY&&nowB>t0&&nowA<t1)svg.appendChild(el("rect",{x:X(Math.max(t0,nowA)),y:top,width:Math.max(2,X(Math.min(t1,nowB))-X(Math.max(t0,nowA))),height:bot-top,fill:C_SPOT,opacity:0.16}));
-  for(let t=0;t<=4;t++){ const v=dom[0]+(dom[1]-dom[0])*t/4, yy=Y(v); svg.appendChild(el("line",{x1:padL,y1:yy,x2:W-padR,y2:yy,stroke:"#1f2937","stroke-width":1})); svg.appendChild(el("text",{x:padL-7,y:yy+4,fill:"#64748b","font-size":10,"text-anchor":"end"},v.toFixed(2))); }
-  svg.appendChild(el("text",{x:padL-7,y:top-30,fill:"#94a3b8","font-size":9,"text-anchor":"end"},PRICE_UNIT));
+  rrPriceAxis(svg,dom,Y,top-12);
   for(let ms=t0; ms<t1; ms+=864e5){ const d=new Date(ms), dd=d.getUTCDate(), mm=d.getUTCMonth(); if(nDays<=150?d.getUTCDay()!==1:nDays<=430?dd!==1:nDays<=1300?!(dd===1&&mm%3===0):!(dd===1&&mm===0))continue; const xx=XD(ms);
     svg.appendChild(el("line",{x1:xx,y1:bot,x2:xx,y2:bot+4,stroke:"#475569","stroke-width":1})); svg.appendChild(el("text",{x:xx,y:bot+16,fill:"#94a3b8","font-size":9.5,"text-anchor":"middle"},nDays<=150?dd+"/"+(mm+1):nDays<=1300?(mm+1)+"/"+String(d.getUTCFullYear()).slice(2):d.getUTCFullYear())); }
   svg.appendChild(el("text",{x:padL,y:bot+34,fill:"#64748b","font-size":9},"Hover for values · Use the legend above to toggle lines"));
@@ -579,19 +708,28 @@ function rrDetail(cols,host,pRoad){
     if(lines.length<2)continue;
     const r=el("rect",{x:X(m0),y:top,width:dayW*hs,height:bot-top,fill:"#fff",opacity:0,style:"cursor:crosshair"}); r.appendChild(el("title",{},lines.join("\n"))); svg.appendChild(r); }
   rrOvDraw(svg,"d",ovD,p=>p.ms>=t0&&p.ms<t1?XD(p.ms):null,p=>Y(p.v),padL+6,top+6);
-  const plot=document.createElement("div"); plot.className="rr-plot"; plot.appendChild(svg); box.appendChild(plot);
+  rrPlot(content,svg,"daily","Daily price chart");
   rrLineLabels(svg,labels,padL,W-padR,top,bot);
   rrExpandBind(box);
 }
 // ── มุมมองรายเดือนของกราฟขยาย: spot 6 เดือนย้อนหลัง → เดือนนี้ → future 12 สัญญา (1 ช่อง = 1 เดือน)
-function rrDetailMonthly(box,cols,pRoad){
+function rrDetailMonthly(box,cols,pRoad,range,day){
   const ON=planShow, fp=v=>(+v).toFixed(3), cN=cols.find(c=>c.zone==="now"), sNow=rrSpotNow(), sa=spotAvgOn()?state.spotAvg:null, N=sa?sa.days:spotAvgDays();
   const atFront=state.syms[0]===state.fullList[firstActiveIdx(state.fullList)], M=[];
-  for(let b=RR_MONTH_BACK;b>=1;b--){ const d=new Date(Date.UTC(cN.yr,cN.mon-1-b,1)); M.push({yr:d.getUTCFullYear(),mon:d.getUTCMonth()+1,zone:"past"}); }
-  cols.filter(c=>c.zone!=="past").forEach(c=>M.push(Object.assign({},c)));
-  // spot รายเดือนจากแท่งรายวัน: สูง/ต่ำของเดือน · ปิด = ราคาปิดวันสุดท้าย (เดือนนี้ = ราคาสด) · เฉลี่ย = เฉลี่ยราคาปิดทั้งเดือน
-  const day=rrSpotSeries([M[0]]).filter(p=>p.v!=null), ma=rrMovAvg(state.spotHist&&state.spotHist.daily,N), seas=rrSeasonProj(M,()=>0,sNow?sNow.v:null)||[], wins=computeRadar(state.cur);
-  M.forEach(m=>{ const pre=m.yr+"-"+String(m.mon).padStart(2,"0"), rs=day.filter(p=>p.date.startsWith(pre));
+  const months=new Map(cols.map(c=>[rrMonthIndex(c.yr,c.mon),c]));
+  for(let month=range.a;month<range.b;month++){
+    const c=months.get(month);
+    const yr=Math.floor(month/12), mon=month%12+1;
+    M.push(c?{...c}:{yr,mon,zone:month<range.now?"past":"future",gap:month>=range.now});
+  }
+  const pricesByMonth=new Map();
+  for(const point of day){
+    const key=point.date.slice(0,7);
+    if(!pricesByMonth.has(key))pricesByMonth.set(key,[]);
+    pricesByMonth.get(key).push(point);
+  }
+  const ma=rrMovAvg(rrDailyAll(),N), seas=rrSeasonProj(M,()=>0,sNow?sNow.v:null)||[], wins=computeRadar(state.cur);
+  M.forEach(m=>{ const pre=m.yr+"-"+String(m.mon).padStart(2,"0"), rs=pricesByMonth.get(pre)||[];
     if(rs.length){ m.hi=Math.max(...rs.map(p=>p.hi!=null?+p.hi:p.v)); m.lo=Math.min(...rs.map(p=>p.lo!=null?+p.lo:p.v)); m.c=rs[rs.length-1].v; m.avg=rs.reduce((a,p)=>a+p.v,0)/rs.length; m.n=rs.length; const lr=[...rs].reverse().find(p=>!p.live&&ma[p.date]); m.ma=m.zone==="now"?(sa?sa.avg:null):(lr?ma[lr.date].v:null); }
     const ss=seas.filter(p=>p&&p.c&&p.c.yr===m.yr&&p.c.mon===m.mon); if(ss.length){ m.seas=ss.reduce((a,p)=>a+p.v,0)/ss.length; m.seasN=ss.length; }
     if(m.k!=null){ const v=state.cur[m.k]; if(v!=null&&!isNaN(v))m.f=+v; m.fh=state.hi[m.k]; m.fl=state.lo[m.k]; m.pv=pRoad&&pRoad[m.k]?pRoad[m.k].v:null; const w=wins.find(w=>w.ok&&w.k===m.k); if(w)m.w=w; }
@@ -600,14 +738,19 @@ function rrDetailMonthly(box,cols,pRoad){
   const ovY=rrOv("m"), yel=planMatchesChart()&&ON("yellow")?planMid(state.plan):null, evs=ON("events")?rrEvents(cols):[];
   const pick=(k,key)=>key&&!ON(key)?[]:M.map(m=>m[k]==null?null:m[k]);
   const dom=yDomain([pick("hi","spot"),pick("lo","spot"),pick("ma","spotavg"),pick("seas","seasonal"),pick("f","future"),ON("hl1m")?M.map(m=>m.fh):[],ON("hl1m")?M.map(m=>m.fl):[],ON("bbhl")?bbHi:[],ON("bbhl")?bbLo:[],pick("pv","past"),ON("win")?M.map(m=>m.w?m.w.hi:null):[],ON("win")?M.map(m=>m.w?m.w.lo:null):[],ON("mean")?M.map(m=>m.w?m.w.mean:null):[],yel!=null?[yel]:[],rrOvVals(ovY)]);
-  const W=990,H=380,padL=58,padR=64,RA=34,top=46,bot=H-62, cw=(W-padL-padR)/M.length, X=i=>padL+cw*(i+0.5), Y=v=>top+(bot-top)*(1-(v-dom[0])/((dom[1]-dom[0])||1));
+  const {W,padL,padR,RA,height}=RR_PLOT, top=46, bot=top+height, H=bot+62;
+  const cw=(W-padL-padR)/M.length, X=i=>padL+cw*(i+0.5), Y=v=>top+(bot-top)*(1-(v-dom[0])/((dom[1]-dom[0])||1));
   const svg=el("svg",{viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:"xMidYMid meet","data-mode":"m"}), tx=(x,y,t,a)=>svg.appendChild(el("text",Object.assign({x,y,"font-size":9,"text-anchor":"middle"},a),t));
   const XM=ms=>{ const d=new Date(ms), i=M.findIndex(m=>m.yr===d.getUTCFullYear()&&m.mon===d.getUTCMonth()+1); return i<0?null:X(i)+((d.getUTCDate()-0.5)/new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()-0.5)*cw; };
   M.forEach((m,i)=>{ const col=m.zone==="now"?C_SPOT:m.zone==="past"?"#94a3b8":m.gap?"#475569":ngSeason(m.mon).col; svg.appendChild(el("rect",{x:X(i)-cw/2,y:top,width:cw,height:bot-top,fill:col,opacity:m.zone==="now"?0.12:0.07}));
-    tx(X(i),bot+15,MONTH_SHORT[m.mon]+" "+String(m.yr).slice(2),{fill:m.zone==="future"?"#cbd5e1":RR_Z[m.zone].col,"font-size":9.5,"font-weight":"bold"}); tx(X(i),bot+28,ngSeason(m.mon).emoji,{"font-size":10});
-    tx(X(i),bot+40,m.zone==="future"?(m.gap?"Expired":shortSym(state.syms[m.k])):"Spot",{fill:m.zone==="future"?"#7c8aa0":C_SPOTW,"font-size":8}); });
-  for(let t=0;t<=4;t++){ const v=dom[0]+(dom[1]-dom[0])*t/4; svg.appendChild(el("line",{x1:padL,y1:Y(v),x2:W-padR,y2:Y(v),stroke:"#1f2937","stroke-width":1})); tx(padL-7,Y(v)+4,v.toFixed(2),{fill:"#64748b","font-size":10,"text-anchor":"end"}); }
-  tx(padL-7,top-12,PRICE_UNIT,{fill:"#94a3b8","text-anchor":"end"});
+    const step=Math.ceil(M.length/20);
+    if(i%step===0){
+      tx(X(i),bot+15,MONTH_SHORT[m.mon]+" "+String(m.yr).slice(2),{fill:m.zone==="future"?"#cbd5e1":RR_Z[m.zone].col,"font-size":9.5,"font-weight":"bold"});
+      svg.appendChild(rrSeasonIcon(m.mon,X(i),bot+28));
+      tx(X(i),bot+40,m.zone==="future"?(m.gap?"—":shortSym(state.syms[m.k])):"Spot",{fill:m.zone==="future"?"#7c8aa0":C_SPOTW,"font-size":8});
+    }
+  });
+  rrPriceAxis(svg,dom,Y,top-12);
   tx(padL,bot+56,"Monthly Spot H/L in gray · Spot line shows month-end close · Seasonal shows the monthly average",{fill:"#64748b","text-anchor":"start"});
   const labels=[], line=(key,k,o)=>{ if(!ON(key))return; let seg=[]; const fl=()=>{ if(seg.length>1)svg.appendChild(el("polyline",Object.assign({points:seg.join(" "),fill:"none"},o.a))); seg=[]; }; M.forEach((m,i)=>{ const v=o.get?o.get(m):m[k]; if(v==null)fl(); else seg.push(X(i).toFixed(1)+","+Y(v).toFixed(1)); }); fl(); if(o.lab){ const i=M.findLastIndex(m=>(o.get?o.get(m):m[k])!=null); if(i>=0){ const v=o.get?o.get(M[i]):M[i][k]; labels.push({x:X(i),y:Y(v),color:o.a.stroke,name:o.lab,value:v}); } } };
   if(yel!=null){ svg.appendChild(el("line",{x1:padL,y1:Y(yel),x2:W-padR,y2:Y(yel),stroke:C_MEAN,"stroke-width":2,opacity:0.8})); labels.push({x:W-padR,y:Y(yel),color:C_MEAN,name:"Plan Mid",value:yel}); }
@@ -621,20 +764,19 @@ function rrDetailMonthly(box,cols,pRoad){
   line("seasonal","seas",{a:{stroke:C_SEAS,"stroke-width":1.9,"stroke-dasharray":"6 3"},lab:rrSeasonLabel()});
   line("spotavg","ma",{a:{stroke:C_SPOT,"stroke-width":1.8,"stroke-dasharray":"7 4"},lab:rrSpotAvgLabel(N)});
   const iN=M.findIndex(m=>m.zone==="now"), i0=M.findIndex(m=>m.k===0);
-  if(ON("spot")&&ON("future")&&atFront&&M[iN].c!=null&&i0>0&&M[i0].f!=null)svg.appendChild(el("line",{x1:X(iN),y1:Y(M[iN].c),x2:X(i0),y2:Y(M[i0].f),stroke:C_PRICE,"stroke-width":2.4}));
+  if(ON("spot")&&ON("future")&&atFront&&iN>=0&&M[iN].c!=null&&i0>0&&M[i0].f!=null)svg.appendChild(el("line",{x1:X(iN),y1:Y(M[iN].c),x2:X(i0),y2:Y(M[i0].f),stroke:C_PRICE,"stroke-width":2.4}));
   line("future","f",{a:{stroke:C_PRICE,"stroke-width":2.4},lab:"Futures"}); line("spot","c",{a:{stroke:C_SPOTW,"stroke-width":2.2},lab:"Spot"});
-  M.forEach((m,i)=>{ const dot=(v,col)=>{ svg.appendChild(el("circle",{cx:X(i),cy:Y(v),r:3,fill:col})); tx(X(i),Y(v)-7,v.toFixed(2),{fill:col,"font-weight":"bold","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3}); }; if(m.c!=null&&ON("spot"))dot(m.c,C_SPOTW); if(m.f!=null&&ON("future"))dot(m.f,C_PRICE); });
+  M.forEach((m,i)=>{ const showValue=M.length<=20||i%Math.ceil(M.length/20)===0; const dot=(v,col)=>{ svg.appendChild(el("circle",{cx:X(i),cy:Y(v),r:3,fill:col})); if(showValue)tx(X(i),Y(v)-7,v.toFixed(2),{fill:col,"font-weight":"bold","paint-order":"stroke",stroke:"#0a0e1a","stroke-width":3}); }; if(m.c!=null&&ON("spot"))dot(m.c,C_SPOTW); if(m.f!=null&&ON("future"))dot(m.f,C_PRICE); });
   M.forEach((m,i)=>{ const es=evs.filter(e=>{ const d=new Date(e.ms); return d.getUTCFullYear()===m.yr&&d.getUTCMonth()+1===m.mon; }); if(es.length)tx(X(i),top-12,[...new Set(es.map(e=>e.icon))].join(""),{"font-size":9.5}); m.es=es; });
   rrPctAxis(svg,seas,{xa:W-padR,RA,top,bot,dom,Y});
   M.forEach((m,i)=>{ const L=[MONTH_SHORT[m.mon]+" "+m.yr+(m.zone==="past"?" · Past":m.zone==="now"?" · Now":" · Futures")];
     if(m.c!=null)L.push("Spot "+(m.zone==="now"?"now ":"month-end ")+fp(m.c)+" · H "+fp(m.hi)+" · L "+fp(m.lo)+" · Avg "+fp(m.avg)+" ("+m.n+" days)");
     if(m.ma!=null)L.push(rrSpotAvgLabel(N)+(m.zone==="now"?" today ":" month-end ")+fp(m.ma)); if(m.seas!=null)L.push("Seasonal Monthly Avg "+fp(m.seas));
-    if(m.f!=null)L.push(shortSym(state.syms[m.k])+" "+fp(m.f)+(m.fh!=null?" · 1M H/L "+fp(m.fh)+" / "+fp(m.fl):"")+(m.pv!=null?" · Prev "+fp(m.pv):"")); if(m.w)L.push("Radar H "+fp(m.w.hi)+" · L "+fp(m.w.lo)+" · Mean "+fp(m.w.mean)); if(m.gap)L.push(m.sym+" expired"); m.es.forEach(e=>L.push(e.icon+" "+rrDateEN(rrISO(e.ms))+" "+e.title));
+    if(m.f!=null)L.push(shortSym(state.syms[m.k])+" "+fp(m.f)+(m.fh!=null?" · 1M H/L "+fp(m.fh)+" / "+fp(m.fl):"")+(m.pv!=null?" · Prev "+fp(m.pv):"")); if(m.w)L.push("Radar H "+fp(m.w.hi)+" · L "+fp(m.w.lo)+" · Mean "+fp(m.w.mean)); if(m.gap)L.push(m.sym?m.sym+" expired":"No futures contract"); m.es.forEach(e=>L.push(e.icon+" "+rrDateEN(rrISO(e.ms))+" "+e.title));
     const r=el("rect",{x:X(i)-cw/2,y:top,width:cw,height:bot-top,fill:"#fff",opacity:0,style:"cursor:crosshair"}); r.appendChild(el("title",{},L.join("\n"))); svg.appendChild(r); });
   rrOvDraw(svg,"m",ovY,p=>XM(p.ms),p=>Y(p.v),padL+6,top+6);
-  const plot=document.createElement("div"); plot.className="rr-plot"; plot.appendChild(svg); box.appendChild(plot);
+  rrPlot(box,svg,"monthly","Monthly price chart");
   rrLineLabels(svg,labels,padL,W-padR,top,bot);
-  rrExpandBind(box);
 }
 // Position labels beside their own data points, clearing existing text and other labels.
 function rrLineLabels(svg,labels,left,right,top,bottom){
@@ -712,23 +854,86 @@ function spotAvgCalc(daysOverride){
   return {ok:true,days,avg:cl.reduce((a,b)=>a+b,0)/cl.length,n_days:rows.length,min:Math.min(...cl),max:Math.max(...cl),first:rows[0].date,last:rows[rows.length-1].date,full:rows[0].date<=rrISO(t-(days-1-4)*864e5),source:h.source};
 }
 
-// legend ของกราฟ RoadRadar: คลิกชื่อเส้นเพื่อเปิด/ปิด (จำในเบราว์เซอร์นี้) · เส้นที่ปิดอยู่แสดงจาง + ขีดฆ่า
-function drawLegendWrap(svg,items,x0,y0,xMax){ let x=x0,y=y0; const anyOff=items.some(it=>it.key&&planShow(it.key)!==PLAN_SHOW_DEF[it.key]);
-  const extra=[{hint:true,label:"Click legend to toggle"},...(anyOff?[{hint:true,reset:true,label:"↺ Reset"}]:[])];
-  [...items,...extra].forEach(it=>{ const w=26+it.label.length*6.0; if(x+w>xMax&&x>x0){ x=x0; y+=15; }
-    const off=!!it.key&&!planShow(it.key), g=el("g",it.key?{style:"cursor:pointer","data-legend":it.key}:{});
-    if(it.hint){ g.appendChild(el("text",{x:x,y:y+3.5,fill:it.reset?"#22d3ee":"#64748b","font-size":9,"font-weight":it.reset?"bold":"normal"},it.label));
-      if(it.reset){ g.setAttribute("style","cursor:pointer"); g.appendChild(el("title",{},"Reset line visibility")); g.addEventListener("click",()=>{ items.forEach(i=>{ if(i.key)planShowSet(i.key,PLAN_SHOW_DEF[i.key]); }); renderAll(); }); } }
-    else{ g.appendChild(el("rect",{x:x-3,y:y-7,width:w-4,height:14,rx:4,fill:"#000",opacity:0}));
-      g.appendChild(el("line",{x1:x,y1:y,x2:x+16,y2:y,stroke:it.color,"stroke-width":it.w||3,opacity:off?0.3:1,...(it.dash?{"stroke-dasharray":it.dash}:{})}));
-      g.appendChild(el("text",{x:x+20,y:y+3.5,fill:off?"#64748b":"#cbd5e1","font-size":9.5,"text-decoration":off?"line-through":"none"},it.label));
-      if(it.key){ g.appendChild(el("title",{},(off?"Show ":"Hide ")+(it.title||it.label))); g.addEventListener("click",()=>{ planShowSet(it.key,off); renderAll(); }); } }
-    svg.appendChild(g); x+=w; }); return y; }
+function rrChartControls(host,items,spotAverage){
+  const restoreFocus=host.dataset.rrControlFocus;
+  delete host.dataset.rrControlFocus;
+  const bar=document.createElement("div");
+  bar.className="rr-chart-controls";
+  const legend=document.createElement("div");
+  legend.className="rr-chart-legend";
+  legend.setAttribute("role","group");
+  legend.setAttribute("aria-label","Chart series");
+  const settings=document.createElement("div");
+  settings.className="rr-chart-settings";
+  bar.append(legend,settings);
+  const buttons=new Map();
+  const addButton=(group,key,text,active,action)=>{
+    const button=document.createElement("button");
+    button.type="button";
+    button.textContent=text;
+    if(active!=null)button.setAttribute("aria-pressed",String(active));
+    button.addEventListener("click",()=>{
+      host.dataset.rrControlFocus=key;
+      action();
+    });
+    buttons.set(key,button);
+    group.appendChild(button);
+    return button;
+  };
+  for(const item of items){
+    const button=addButton(legend,item.key,item.label,planShow(item.key),()=>{
+      planShowSet(item.key,!planShow(item.key));
+      renderAll();
+    });
+    button.dataset.legend=item.key;
+    button.title=item.title||item.label;
+    const swatch=document.createElement("span");
+    swatch.className=item.dash?"rr-legend-swatch dashed":"rr-legend-swatch";
+    swatch.style.setProperty("--rr-series",item.color);
+    if(item.w)swatch.style.setProperty("--rr-stroke",item.w+"px");
+    swatch.setAttribute("aria-hidden","true");
+    button.prepend(swatch);
+  }
+  if(items.some(item=>planShow(item.key)!==PLAN_SHOW_DEF[item.key])){
+    addButton(legend,"reset","Reset",null,()=>{
+      items.forEach(item=>planShowSet(item.key,PLAN_SHOW_DEF[item.key]));
+      renderAll();
+    });
+  }
+
+  const addGroup=label=>{
+    const group=document.createElement("div");
+    group.className="rr-chart-setting";
+    group.setAttribute("role","group");
+    group.setAttribute("aria-label",label);
+    const text=document.createElement("span");
+    text.textContent=label;
+    group.appendChild(text);
+    settings.appendChild(group);
+    return group;
+  };
+  if(state.spotHist){
+    const average=addGroup("Spot Avg");
+    for(const days of SA_OPTS){
+      const choice=addButton(average,"avg"+days,days+"D",spotAverage?.days===days,()=>spotAvgSetDays(days));
+      choice.title=`Spot average over ${days} days`;
+    }
+  }
+  const compare=addGroup("Compare To");
+  const periodLabels={"1":"1W","2":"2W",month:"1M"};
+  for(const [period] of DP_OPTS){
+    const option=addButton(compare,"compare"+period,periodLabels[period],!state.pastPick&&state.cmpWeeks===period,()=>diffPickSet(period));
+    option.dataset.dpick=period;
+    option.setAttribute("aria-label",`Compare to ${periodLabels[period]} ago`);
+  }
+  host.appendChild(bar);
+  if(restoreFocus)(buttons.get(restoreFocus)||buttons.get("spot"))?.focus({preventScroll:true});
+}
 
 function renderCombo(cur,past){
   const target=getEl("chartCurrent"); target.innerHTML="";
   const cols=rrCols(), PC=cols.filter(c=>c.zone!=="future").length, iNow=cols.findIndex(c=>c.zone==="now");
-  const W=990,padL=58,padR=134,RA=34;
+  const {W,padL,padR,RA,height}=RR_PLOT;
   let svg=el("svg",{preserveAspectRatio:"xMidYMid meet"});
   const S=cols.length, off=cols.findIndex(c=>c.k===0), hasSpot=true;
   const colW=(W-padL-padR)/S, colX=i=>padL+colW*(i+0.5), x=k=>colX(k+off);
@@ -745,7 +950,7 @@ function renderCombo(cur,past){
   const rNow=(()=>{ if(!sNow||!atFront)return null; const vs=[sNow.v,...cur.slice(0,6)]; if(vs.some(v=>v==null||isNaN(v)))return null; return {hi:Math.max(...vs),lo:Math.min(...vs),mean:vs.reduce((a,b)=>a+b,0)/vs.length,vs}; })();
   const sa=spotAvgOn()?state.spotAvg:null;
   const sy=state.spotSeas?.daily?.years||state.spotSeas?.years;
-  const ly=drawLegendWrap(svg,[
+  rrChartControls(target,[
     {key:"spot",color:C_SPOTW,label:"Spot (Pepperstone)"},
     ...(state.spotSeas?[{key:"seasonal",color:C_SEAS,label:rrSeasonLabel()+(sy?.length?` (${sy[0]}–${sy.at(-1)})`:""),dash:"6 3"}]:[]),
     ...(state.spotHist?[{key:"spotavg",color:C_SPOT,label:rrSpotAvgLabel(spotAvgDays()),dash:"7 4"}]:[]),
@@ -757,15 +962,13 @@ function renderCombo(cur,past){
     {key:"past",color:C_PASTL,label:past?"Prev Fut · "+rrDateEN(past.date):"Prev Fut",title:"Previous futures snapshot",dash:"5 4"},
     ...planLegend(),
     {key:"events",color:"#fbbf24",label:"Events"}
-  ],padL,14,W-padR);
-  const zoneY=ly+12, evRow1=zoneY+31, evRow0=zoneY+47, mainTop=zoneY+60, mainBot=mainTop+316, monY=mainBot+32, dividerY=monY+48, diffTop=dividerY+50, diffBot=diffTop+112, H=diffBot+86;
+  ],sa);
+  const zoneY=9, evRow1=zoneY+31, evRow0=zoneY+47, mainTop=zoneY+60, mainBot=mainTop+height, monY=mainBot+32, dividerY=monY+42, diffTop=dividerY+50, diffBot=diffTop+112, H=diffBot+86;
   svg.setAttribute("viewBox",`0 0 ${W} ${dividerY}`);
-  svg.appendChild(el("text",{x:padL-7,y:14,fill:"#94a3b8","font-size":9,"text-anchor":"end"},PRICE_UNIT));
   const mainDom=yDomain([ON("future")?road.map(o=>o.v):[],ON("win")?spanHL(win):[],ON("win")&&rNow?[rNow.hi,rNow.lo]:[],ON("mean")?win.map(w=>w.ok?w.mean:null):[],hl?cHi:[],hl?cLo:[],bb?bbHi:[],bb?bbLo:[],pRoad&&ON("past")?pRoad.map(o=>o.v):[],ON("spot")?sHist.map(p=>p.v):[],sNow&&ON("spot")?[sNow.v]:[],(seasD=rrSeasonProj(cols,xDate,sNow?sNow.v:(sHist.length?sHist[sHist.length-1].v:null)))?seasD.filter(Boolean).map(p=>p.v):(seas||[]),spotAvgArr(),ovM?ovM.pts.filter(p=>xDate(p.ms)!=null).map(p=>p.v):[],...(planMatchesChart()&&ON("yellow")?[[planMid(state.plan)]]:[])]);
   const yMain=v=>mainTop+(mainBot-mainTop)*(1-(v-mainDom[0])/((mainDom[1]-mainDom[0])||1));
   if(seasD)seasD.forEach(p=>{ if(p)p.y=yMain(p.v); });
   const scMain={svg,x,y:yMain,colW}, labels=[];
-  for(let t=0;t<=4;t++){ const val=mainDom[0]+(mainDom[1]-mainDom[0])*(t/4),yy=yMain(val); svg.appendChild(el("line",{x1:padL,y1:yy,x2:W-padR,y2:yy,stroke:"#1f2937","stroke-width":1})); svg.appendChild(el("text",{x:padL-7,y:yy+4,fill:"#64748b","font-size":10,"text-anchor":"end"},val.toFixed(2))); }
   // ── พื้นหลังแยกโซน: อดีต (เทา) · ปัจจุบัน (ชมพู) · อนาคต (สีฤดู — 7 สัญญาในกรอบแผนเข้มกว่า)
   cols.forEach((c,i)=>{ const xl=colX(i)-colW/2;
     if(c.gap){ svg.appendChild(el("rect",{x:xl,y:mainTop,width:colW,height:mainBot-mainTop,fill:"#475569",opacity:0.10})); return; }
@@ -774,18 +977,7 @@ function renderCombo(cur,past){
   { const xa=colX(0)-colW/2, xb=xSpot-colW/2, xc=xSpot+colW/2, xd=colX(S-1)+colW/2;
     
     [[xa,xb,RR_Z.past],[xb,xc,RR_Z.now],[xc,xd,RR_Z.future]].forEach(([a,b,z])=>{ svg.appendChild(el("rect",{x:a+1.5,y:zoneY,width:Math.max(0,b-a-3),height:15,rx:4,fill:z.col,"fill-opacity":0.16,stroke:z.col,"stroke-opacity":0.55,"stroke-width":1})); svg.appendChild(el("text",{x:(a+b)/2,y:zoneY+11,fill:z.col,"font-size":9.5,"font-weight":"bold","text-anchor":"middle"},z.label)); }); }
-  // ── ปุ่มเทียบกับอดีต (ใต้ปุ่มเฉลี่ย spot)
-  { const bw=44,bh=15,gp=4,py=zoneY+32; let bx=W-6-(bw*3+gp*2); svg.appendChild(el("text",{x:W-6,y:py-4,fill:"#94a3b8","font-size":9,"text-anchor":"end"},"Compare to"));
-    DP_OPTS.forEach(o=>{ const on=!state.pastPick&&state.cmpWeeks===o[0], g=el("g",{style:"cursor:pointer","data-dpick":o[0]}); g.appendChild(el("title",{},"Compare with the snapshot from "+({"1":"1 week","2":"2 weeks",month:"1 month"})[o[0]]+" ago"));
-      g.appendChild(el("rect",{x:bx,y:py,width:bw,height:bh,rx:7,fill:on?C_PASTL:"#111827",stroke:on?C_PASTL:"#334155","stroke-width":1}));
-      g.appendChild(el("text",{x:bx+bw/2,y:py+11,fill:on?"#0b1f3a":"#cbd5e1","font-size":9,"font-weight":"bold","text-anchor":"middle"},({"1":"1W","2":"2W",month:"1M"})[o[0]]));
-      g.addEventListener("click",()=>diffPickSet(o[0])); svg.appendChild(g); bx+=bw+gp; }); }
-  // ── ปุ่มเลือกค่าเฉลี่ย spot 7/14/30 วัน (มุมขวาบน)
-  if(state.spotHist){ const bw=26,bh=15,gp=4; let bx=W-6-(bw*3+gp*2); svg.appendChild(el("text",{x:bx-5,y:zoneY+11,fill:"#94a3b8","font-size":9,"text-anchor":"end"},"Spot avg"));
-    SA_OPTS.forEach(n=>{ const on=!!sa&&sa.days===n, g=el("g",{style:"cursor:pointer"}); g.appendChild(el("title",{},"Spot average over "+n+" days"));
-      g.appendChild(el("rect",{x:bx,y:zoneY,width:bw,height:bh,rx:7,fill:on?C_SPOT:"#111827",stroke:on?C_SPOT:"#334155","stroke-width":1}));
-      g.appendChild(el("text",{x:bx+bw/2,y:zoneY+11,fill:on?"#3b0a24":"#cbd5e1","font-size":9.5,"font-weight":"bold","text-anchor":"middle"},n+"D"));
-      g.addEventListener("click",()=>spotAvgSetDays(n)); svg.appendChild(g); bx+=bw+gp; }); }
+  rrPriceAxis(svg,mainDom,yMain,mainTop-12);
   if(bb)drawHLBand({svg,x:colX,y:yMain},bbHi,bbLo,{color:C_1M});
   if(hl)drawSeriesHL(scMain,cur,cHi,cLo,{values:state.show1mValues});
   if(ON("win")||ON("mean"))drawWindowBars(scMain,win,{color:C_WIN,bars:ON("win"),mean:ON("mean"),meanTick:false,meanLine:ON("mean"),showBase:false});
@@ -854,18 +1046,18 @@ function renderCombo(cur,past){
   // ── แกนเดือน: อดีต/ปัจจุบัน = spot (เขียนเดือนกำกับ) · อนาคต = สัญญา future
   cols.forEach((c,i)=>{ const xx=colX(i);
     if(c.gap){ const t=el("text",{x:xx,y:monY,fill:"#64748b","font-size":10,"text-anchor":"middle"},MONTH_SHORT[c.mon]); t.appendChild(el("title",{},c.sym+" หมดอายุแล้ว — เดือนนี้ไม่มีราคา future บนกราฟ (สัญญาแรกตอนนี้คือ "+shortSym(state.syms[0])+")")); svg.appendChild(t);
-      svg.appendChild(el("text",{x:xx,y:monY+13,fill:ngSeason(c.mon).col,"font-size":11,"text-anchor":"middle",opacity:0.5},ngSeason(c.mon).emoji));
+      svg.appendChild(rrSeasonIcon(c.mon,xx,monY+13,true));
       svg.appendChild(el("text",{x:xx,y:monY+24,fill:"#64748b","font-size":8,"text-anchor":"middle"},c.sym)); svg.appendChild(el("text",{x:xx,y:monY+34,fill:"#64748b","font-size":7.5,"text-anchor":"middle"},"Expired")); return; }
-    if(c.zone==="future"){ const k=c.k, m=c.mon; svg.appendChild(el("text",{x:xx,y:monY,fill:"#cbd5e1","font-size":10,"text-anchor":"middle"},MONTH_SHORT[m])); svg.appendChild(el("text",{x:xx,y:monY+13,fill:ngSeason(m).col,"font-size":11,"text-anchor":"middle"},ngSeason(m).emoji)); const ct=el("text",{x:xx,y:monY+24,fill:"#7c8aa0","font-size":8,"text-anchor":"middle"},shortSym(state.syms[k])); ct.appendChild(el("title",{},periodText(state.syms[k]))); svg.appendChild(ct); const rg=el("text",{x:xx,y:monY+34,fill:"#5b6b82","font-size":7.5,"text-anchor":"middle"},periodRange(state.syms[k])); rg.appendChild(el("title",{},periodText(state.syms[k]))); svg.appendChild(rg); return; }
+    if(c.zone==="future"){ const k=c.k, m=c.mon; svg.appendChild(el("text",{x:xx,y:monY,fill:"#cbd5e1","font-size":10,"text-anchor":"middle"},MONTH_SHORT[m])); svg.appendChild(rrSeasonIcon(m,xx,monY+13)); const ct=el("text",{x:xx,y:monY+24,fill:"#7c8aa0","font-size":8,"text-anchor":"middle"},shortSym(state.syms[k])); ct.appendChild(el("title",{},periodText(state.syms[k]))); svg.appendChild(ct); const rg=el("text",{x:xx,y:monY+34,fill:"#5b6b82","font-size":7.5,"text-anchor":"middle"},periodRange(state.syms[k])); rg.appendChild(el("title",{},periodText(state.syms[k]))); svg.appendChild(rg); return; }
     const z=RR_Z[c.zone], now=c.zone==="now";
     svg.appendChild(el("text",{x:xx,y:monY,fill:z.col,"font-size":10,"font-weight":"bold","text-anchor":"middle"},MONTH_SHORT[c.mon]+" "+String(c.yr).slice(2)));
-    svg.appendChild(el("text",{x:xx,y:monY+13,fill:ngSeason(c.mon).col,"font-size":11,"text-anchor":"middle"},ngSeason(c.mon).emoji));
+    svg.appendChild(rrSeasonIcon(c.mon,xx,monY+13));
     const sl=el("text",{x:xx,y:monY+24,fill:C_SPOTW,"font-size":8.5,"font-weight":"bold","text-anchor":"middle"},now?"Spot Now":"Spot "+MONTH_SHORT[c.mon]); sl.appendChild(el("title",{},"spot Pepperstone เดือน "+TH_MON[c.mon]+" "+c.yr+(c.avg!=null?" · เฉลี่ยราคาปิด "+c.avg.toFixed(3)+" จาก "+c.n+" วัน":" · ไม่มีข้อมูล"))); svg.appendChild(sl);
     svg.appendChild(el("text",{x:xx,y:monY+34,fill:"#7c8aa0","font-size":7.5,"text-anchor":"middle"},now?(sNow?"Last "+sNow.v.toFixed(2):"—"):(c.avg!=null?"Avg "+c.avg.toFixed(2):"No data"))); });
   rrOvDraw(svg,"main",ovM,p=>xDate(p.ms),p=>yMain(p.v),padL+6,mainTop+6);
   rrPanel(evs,seas,cols);
   svg.classList.add("rr-chart");
-  target.appendChild(svg);
+  rrPlot(target,svg,"overview","RoadRadar overview price chart");
   rrLineLabels(svg,labels,padL,W-padR,mainTop,mainBot);
   rrDetail(cols,target,pRoad);            // ลำดับ: กราฟหลัก → กราฟขยาย → Diff
   svg=el("svg",{preserveAspectRatio:"xMidYMid meet",viewBox:`0 ${dividerY-6} ${W} ${H-dividerY+6}`,"data-part":"diff"});
@@ -896,7 +1088,7 @@ function renderCombo(cur,past){
   }
   if(hasSpot){ svg.appendChild(el("text",{x:xSpot,y:rowY[0],fill:C_SPOTW,"font-size":9,"font-weight":"bold","text-anchor":"middle"},"spot "+MONTH_SHORT[cols[iNow].mon])); svg.appendChild(el("text",{x:xSpot,y:rowY[1],fill:C_SPOTW,"font-size":9.5,"font-weight":"bold","text-anchor":"middle"},fp(sNow?sNow.v:null))); svg.appendChild(el("text",{x:xSpot,y:rowY[2],fill:"#64748b","font-size":9.5,"text-anchor":"middle"},"—")); }
   svg.appendChild(el("text",{x:padL,y:rowY[2]+20,fill:"#64748b","font-size":9},`Δ = Current futures price − Previous futures price`));
-  target.appendChild(svg);
+  rrPlot(target,svg,"diff","Futures price difference chart");
 }
 
 // ═══════════════ ANALYSIS ═══════════════
@@ -918,6 +1110,15 @@ function setPanelsForSystem(){
   const bn=getEl("banner"); if(bn)bn.style.display=(bw||wx)?"none":"";
   const bp=getEl("bwPanel"); if(bp)bp.classList.toggle("collapsed",!bw);
   document.body.classList.toggle("mt5-active",mt5||bw||wx);
+  document.body.classList.toggle("rr-active",combo);
+  const compact=combo&&rrLS("rr.summary.compact")==="1";
+  document.body.classList.toggle("rr-compact-summary",compact);
+  const summaryToggle=getEl("rrSummaryToggle");
+  if(summaryToggle){
+    summaryToggle.hidden=!combo;
+    summaryToggle.textContent=compact?"แสดงสรุป":"ย่อสรุป";
+    summaryToggle.setAttribute("aria-expanded",String(!compact));
+  }
   { const onCombo=combo&&!mt5&&!bw&&!guide;
     const pb=getEl("planBox"); if(pb)pb.classList.toggle("collapsed",!onCombo);
     const ev=getEl("rrEvents"); if(ev)ev.style.display=onCombo?"":"none";
@@ -1021,7 +1222,7 @@ async function loadDB(){ try{ state.db=(await(await fetch("/api/snapshots")).jso
 async function saveSnapshot(snap,silent){ try{ const j=await(await fetch("/api/snapshot",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(snap)})).json(); if(j.ok)state.db[snap.date]=j.snapshot; if(!silent){refreshPastPicker();renderAll();} return j.ok; }catch{ return false; } }
 let saveTimer=null;
 function autoSaveToday(){ clearTimeout(saveTimer); saveTimer=setTimeout(()=>{ saveSnapshot({date:todayISO(),syms:state.syms,cur:state.cur,hi:state.hi,lo:state.lo,spot:state.spot,baseYr:state.baseYr,sample:false},true).then(()=>{refreshPastPicker();renderDbLine();updateBanner();}); },700); }
-function updateBanner(){ const real=Object.keys(state.db).filter(d=>!state.db[d].sample); const hasSample=Object.keys(state.db).some(d=>state.db[d].sample); const b=getEl("banner"); b.classList.remove("hidden"); b.innerHTML=`🤖 <b>อัตโนมัติ</b>: server เก็บราคาจริงวันละครั้ง · ประวัติจริง <b>${real.length}</b> วัน <button id="btnBackfill">ดึงประวัติจริงย้อนหลัง (Yahoo)</button>`+(hasSample?` <button id="btnClearSample">ล้างข้อมูลตัวอย่างเก่า</button>`:""); const bb=getEl("btnBackfill"); if(bb)bb.addEventListener("click",backfillHistory); const cs=getEl("btnClearSample"); if(cs)cs.addEventListener("click",async()=>{ await fetch("/api/clear-sample",{method:"POST"}); await loadDB(); renderAll(); }); }
+function updateBanner(){ const real=Object.keys(state.db).filter(d=>!state.db[d].sample); const hasSample=Object.keys(state.db).some(d=>state.db[d].sample); const b=getEl("banner"); b.classList.remove("hidden"); b.innerHTML=`<span class="rr-banner-copy">🤖 <b>อัตโนมัติ</b>: server เก็บราคาจริงวันละครั้ง · ประวัติจริง <b>${real.length}</b> วัน</span> <button id="btnBackfill">ดึงประวัติจริงย้อนหลัง (Yahoo)</button>`+(hasSample?` <button id="btnClearSample">ล้างข้อมูลตัวอย่างเก่า</button>`:""); const bb=getEl("btnBackfill"); if(bb)bb.addEventListener("click",backfillHistory); const cs=getEl("btnClearSample"); if(cs)cs.addEventListener("click",async()=>{ await fetch("/api/clear-sample",{method:"POST"}); await loadDB(); renderAll(); }); }
 async function backfillHistory(){ const bb=getEl("btnBackfill"); if(bb){bb.disabled=true;bb.textContent="⏳ กำลังดึงประวัติจริง...";} try{ await fetch("/api/backfill",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({syms:state.syms,offsets:[7,14,21,28]})}); }catch{} await loadDB(); renderAll(); }
 function refreshPastPicker(){ const sel=getEl("pastPick"),cur=sel.value; const dates=Object.keys(state.db).filter(d=>d!==todayISO()).sort().reverse(); sel.innerHTML=`<option value="">— อัตโนมัติ —</option>`+dates.map(d=>`<option value="${d}">${d}${state.db[d].sample?" · ตัวอย่าง":state.db[d].auto?" · auto":""}</option>`).join(""); sel.value=cur; }
 
@@ -1061,6 +1262,10 @@ function flash(btn,msg){ const t=btn.textContent; btn.textContent=msg; setTimeou
 let autoTimer=null;
 function setAutoRefresh(){ clearInterval(autoTimer); autoTimer=null; if(getEl("tAuto").checked){ const ms=(parseInt(getEl("autoInt").value)||120)*1000; autoTimer=setInterval(fetchTV,ms); } }
 function initControls(){
+  getEl("rrSummaryToggle")?.addEventListener("click",()=>{
+    rrLS("rr.summary.compact",rrLS("rr.summary.compact")==="1"?null:"1");
+    setPanelsForSystem();
+  });
   getEl("cmpWeeks").addEventListener("change",e=>{state.cmpWeeks=e.target.value; try{ localStorage.setItem("natgas_cmp",state.cmpWeeks); }catch{} renderAll();});
   getEl("pastPick").addEventListener("change",e=>{state.pastPick=e.target.value;renderAll();});
   getEl("hlStyle").addEventListener("change",e=>{state.hlStyle=e.target.value;renderAll();});

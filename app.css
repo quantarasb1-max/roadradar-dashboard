@@ -115,9 +115,54 @@ text { font-family: "Segoe UI", system-ui, sans-serif; }
 body.side-collapsed main { grid-template-columns: 1fr; }
 body.side-collapsed .side { display: none; }
 
-/* Keep axis and month labels legible in narrow RoadRadar panels. */
-.rr-plot { overflow-x: auto; }
-.chart-wrap svg.rr-chart, #rrDetail .rr-plot svg { min-width: 760px; }
+/* Shared RoadRadar chart template. Keep only the plot horizontally scrollable. */
+.rr-plot-frame { container-type: inline-size; min-width: 0; }
+.rr-plot {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #566782 #141d2e;
+  border-radius: 8px;
+}
+.rr-plot > svg { display: block; width: 100%; min-width: 860px; height: auto; }
+#rrTree .rt-diff .rr-plot > svg { max-height: none; }
+.rr-plot-hint { display: none; margin: 0 0 4px; color: var(--muted); font-size: 11px; text-align: right; }
+@container (width < 860px) {
+  .rr-plot-hint { display: block; }
+}
+.rr-plot:focus-visible,
+.rr-chart-controls button:focus-visible { outline: 2px solid var(--aqua); outline-offset: -2px; }
+
+.rr-chart-controls { display: grid; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+.rr-chart-legend,
+.rr-chart-settings,
+.rr-chart-setting { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.rr-chart-settings { gap: 6px 16px; }
+.rr-chart-setting > span { color: var(--muted); margin-inline-end: 2px; }
+.rr-chart-controls button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.rr-chart-controls button:hover { border-color: var(--aqua); }
+.rr-chart-legend button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+.rr-chart-legend button[aria-pressed="false"] .rr-legend-swatch { opacity: 0.45; }
+.rr-legend-swatch { width: 14px; border-top: var(--rr-stroke, 2px) solid var(--rr-series); }
+.rr-legend-swatch.dashed { border-top-style: dashed; }
+.rr-chart-setting button[aria-pressed="true"] {
+  background: #22d3ee;
+  border-color: #22d3ee;
+  color: #04222a;
+  font-weight: 700;
+}
 
 @media (max-width: 900px) {
   .topbar { flex-wrap: wrap; }
@@ -141,4 +186,75 @@ body.side-collapsed .side { display: none; }
   stroke-width: 0.85px;
   opacity: 0.55;
   pointer-events: none;
+}
+
+/* RoadRadar layout and season motion */
+.rr-banner-copy { display: contents; }
+.rr-active .rr-banner-copy { display: inline; flex: 1 1 280px; }
+.rr-active #banner { flex-wrap: wrap; padding-block: 8px; line-height: 1.5; }
+.rr-active #planStrip { line-height: 1.65; }
+.rr-active #planStrip .pl-tgs { display: flex; margin: 6px 0 0; gap: 4px 14px; }
+.rr-active.rr-compact-summary #banner,
+.rr-active.rr-compact-summary #planStrip { display: none !important; }
+
+.rr-heading-actions { display: flex; align-items: center; gap: 12px; }
+.rr-active #boxCurrent .cb-head { align-items: center; flex-wrap: wrap; }
+.rr-active #hCurrent { font-size: clamp(18px, 1.7vw, 24px); line-height: 1.2; }
+.rr-active #subCurrent { margin-block: 6px 10px; font-size: 13px; }
+.rr-active #rrSummaryToggle,
+.rr-active #rrDetail .rr-detail-toggle {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rr-active #rrSummaryToggle { font-size: 12px; }
+.rr-active #rrDetail .rr-detail-toggle { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.rr-active #rrDetail .rd-h { align-items: center; cursor: default; }
+.rr-active #rrDetail .rd-b button { padding: 5px 12px; font-size: 12px; }
+.rr-active #rrDetailContent { padding-top: 10px; }
+.rr-active #rrDetail .rr-plot-frame { margin-inline: -10px; }
+.rr-active #rrDetail .rr-detail-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rr-active #rrDetail .rr-detail-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+.rr-active #rrDetail .rr-sl-n,
+.rr-active #rrDetail .rr-sl-v { font-size: 12px; }
+.rr-active #rrDetail .rr-pre button { padding: 4px 10px; }
+.rr-active #rrDetail .rr-sl-stacked .rr-sl-h[data-h="a"] { transform: translateX(-8px); }
+.rr-active #rrDetail .rr-sl-stacked .rr-sl-h[data-h="b"] { transform: translateX(8px); }
+.rr-active #rrDetail .rr-detail-empty { color: var(--muted); padding-inline: 10px; }
+
+.rr-active .rr-season-icon text { transform-box: fill-box; transform-origin: center; }
+.rr-active .rr-season-winter { animation: rr-snow 4.8s ease-in-out infinite; }
+.rr-active .rr-season-spring { animation: rr-grow 4s ease-in-out infinite; transform-origin: center bottom; }
+.rr-active .rr-season-summer { animation: rr-sun 4.4s ease-in-out infinite; }
+.rr-active .rr-season-fall { animation: rr-leaf 4.6s ease-in-out infinite; }
+@keyframes rr-snow { 50% { transform: translateY(1.5px); opacity: 0.65; } }
+@keyframes rr-grow { 50% { transform: scale(1.13) rotate(-6deg); } }
+@keyframes rr-sun { 50% { transform: scale(1.14); filter: brightness(1.18); } }
+@keyframes rr-leaf { 50% { transform: translate(1px, 1px) rotate(12deg); } }
+
+@media (max-width: 600px) {
+  .rr-active #rrDetail .rr-sl { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; }
+  .rr-active #rrDetail .rr-sl-b { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+  .rr-active #rrDetail .rr-sl-v { grid-column: 2; grid-row: 1; }
+  .rr-active #rrDetail .rr-pre { margin-inline: 4px; }
+  .rr-active #rrDetail .rr-sl-t span:nth-child(even) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rr-active .rr-season-icon text { animation: none; }
 }
